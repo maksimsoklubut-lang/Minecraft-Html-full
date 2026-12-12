@@ -63,7 +63,29 @@ const tiles = [
   ["Blue Wool", "cloth", "wool_colored_blue"],
   ["Purple Wool", "cloth", "wool_colored_purple"],
   ["Magenta Wool", "cloth", "wool_colored_magenta"],
-  ["Pink Wool", "cloth", "wool_colored_pink"]
+  ["Pink Wool", "cloth", "wool_colored_pink"],
+  ["Crafting Table", "wood", "crafting_table_top", "crafting_table_front", "planks_oak"],
+  ["Furnace", "stone", "furnace_top", "furnace_front_off"],
+  ["Chest", "wood", "chest_top", "chest_front", "chest_bottom"]
+]
+
+// Inventory-only sprites start at ID 64. Keep these in saved item order.
+// prettier-ignore
+const items = [
+  ["Stick", "stick"],
+  ["Apple", "apple"],
+  ["Coal", "coal"],
+  ["Iron Ingot", "iron_ingot"],
+  ["Gold Ingot", "gold_ingot"],
+  ["Diamond", "diamond"],
+  ["Wooden Pickaxe", "wood_pickaxe"],
+  ["Stone Pickaxe", "stone_pickaxe"],
+  ["Iron Pickaxe", "iron_pickaxe"],
+  ["Wooden Axe", "wood_axe"],
+  ["Stone Axe", "stone_axe"],
+  ["Iron Axe", "iron_axe"],
+  ["Bread", "bread"],
+  ["Wheat", "wheat"]
 ]
 
 export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
@@ -71,8 +93,13 @@ export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
   sound,
   top: id,
   side: side ? 64 + id : id,
-  bottom: bottom ? 128 + id : id
+  // Atlas slots 160–191 are reserved for sprites.
+  bottom: bottom ? 128 + id + (id >= 32 ? 32 : 0) : id
 }))
+items.forEach(([name], index) => {
+  const tile = 160 + index
+  blocks.push({ name, item: true, top: tile, side: tile, bottom: tile })
+})
 
 // The same module is imported inside generation workers, without a document.
 export const atlas = typeof document === 'undefined' ? null : new Image()
@@ -99,7 +126,7 @@ function drawIcon(id) {
     }
   }
 
-  if ([23, 24, 25, 30].includes(id)) {
+  if (block.item || [23, 24, 25, 30].includes(id)) {
     face(block.side, 1, 4, 0, 0, 4, 0, 0)
   } else {
     face(block.top, 1, 1.75, 0.875, -1.75, 0.875, 32, 2)

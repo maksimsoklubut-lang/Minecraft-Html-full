@@ -1,0 +1,74 @@
+import { add, durability, mine } from './items.js'
+import { newVitals } from './vitals.js'
+import { prepareStart } from './spawn.js'
+
+export const chestKey = (hit) => [hit.x, hit.y, hit.z].join(',')
+export const stationFor = (id) =>
+  id === 61 ? 'table' : id === 62 ? 'furnace' : id === 63 ? 'chest' : null
+
+// The first row of the pack is the source of truth for survival slots.
+// Mirror IDs only for the existing renderer and the portable save format.
+export function syncBelt(w) {
+  for (let i = 0; i < 9; i++) w.hotbar[i] = w.pack[i]?.id || 0
+}
+
+export function prepareSurvival(w) {
+  w.mode = 'survival'
+  w.pack = Array(36).fill(null)
+  w.pack[8] = { id: 65, count: 3, wear: 0 }
+  w.chests = {}
+  w.vitals = newVitals()
+  w.peakY = null
+  syncBelt(w)
+  prepareStart(w)
+  return w
+}
+export function spend(w) {
+  const stack = w.pack[w.slot]
+  if (stack && --stack.count === 0) w.pack[w.slot] = null
+  syncBelt(w)
+}
+
+// Move, stack, split or swap. Touch and mouse share the same operation.
+export function moveStack(from, i, to, j, half = false) {
+  const a = from[i],
+    b = to[j]
+  if (!a || (from === to && i === j)) return
+  if (b && (a.id !== b.id || durability(a.id) || b.count === 64)) {
+    if (!half) {
+      to[j] = a
+      from[i] = b
+    }
+    return
+  }
+  const qty = Math.min(half ? Math.ceil(a.count / 2) : a.count, 64 - (b?.count || 0))
+  if (b) b.count += qty
+  else to[j] = { ...a, count: qty }
+  a.count -= qty
+  if (a.count === 0) from[i] = null
+}
+
+export function takeBlock(w, world, hit, roll = Math.random) {
+  const { x, y, z, id } = hit
+  if (y === 0 || world.get(x, y, z) !== id) return { error: 'Cannot mine here' }
+  const key = chestKey(hit)
+  if (id === 63 && w.chests[key]?.some(Boolean)) return { error: 'Empty the chest first' }
+  const tool = w.pack[w.slot]
+  const result = mine(id, tool?.id || 0)
+  if (!Number.isFinite(result.seconds)) return { error: 'Unbreakable' }
+  const { drop, count } = result
+  const leaf = id === 5 || id === 20 || id === 22
+  const loot = leaf && roll() < 0.18 ? 65 : drop
+  // Stage all additions before deleting a voxel. A full pack must not
+  // destroy a placed workstation or consume a tool use.
+  const next = w.pack.map((s) => s && { ...s })
+  const max = durability(tool?.id || 0)
+  const broken = max > 0 && ++next[w.slot].wear >= max
+  if (broken) next[w.slot] = null
+  if (loot && add(next, loot, loot === 65 ? 1 : count)) return { error: 'Backpack full' }
+  if (!world.set(x, y, z, 0)) return { error: 'Cannot mine here' }
+  if (id === 63) delete w.chests[key]
+  w.pack = next
+  syncBelt(w)
+  return { loot, broken }
+}

@@ -303,6 +303,11 @@ progress {
   max-width: 95vw;
   width: max-content;
 }
+#hud:not([hidden]) ~ #notice {
+  top: calc(max(75px, 23vh) + env(safe-area-inset-top));
+  bottom: auto;
+  font-size: clamp(17px, 4.7vmin, 22px);
+}
 #hint {
   top: calc(18px + env(safe-area-inset-top));
 }
@@ -603,4 +608,328 @@ footer button {
 }
 #game[hidden] + #pixels {
   display: none;
+}
+nav .extras {
+  width: 100%;
+  gap: clamp(6px, 1vw, 12px);
+}
+.extras .btn {
+  font-size: clamp(22px, min(6vw, 3.8vh), 32px);
+  padding-inline: 0;
+  gap: 7px;
+  white-space: nowrap;
+}
+.extras svg {
+  position: static;
+  flex-shrink: 0;
+}
+@media (max-width: 430px), (max-height: 460px) {
+  .extras svg {
+    display: none;
+  }
+}
+#panel:has(.modes) .btn {
+  gap: 8px;
+}
+#panel .modes .btn canvas {
+  width: 1.15em;
+  image-rendering: pixelated;
+}
+#description {
+  min-height: 2.1em;
+}
+#panel.workshop {
+  width: min(940px, 100%);
+  height: min(588px, 100%);
+  overflow: hidden;
+  gap: 12px;
+}
+#panel.workshop .store {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.24fr 1fr;
+  gap: 20px;
+  flex: 1;
+}
+.store > section {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.label-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 23px;
+  color: #ffefc7;
+  line-height: 1.15;
+}
+.label-line label {
+  font-size: 19px;
+  color: #dccbb7;
+  gap: 5px;
+}
+.label-line input[type='checkbox'] {
+  width: 19px;
+  height: 19px;
+  margin: 0;
+}
+.storage .slots,
+.outputs .slots {
+  background: #211b20;
+}
+.store .slots button {
+  background-color: #60554f;
+}
+.store .slots button:hover {
+  background-color: #796758;
+}
+.store .slots .selected {
+  background-color: #b89162;
+}
+.store .slots .current {
+  box-shadow: inset 0 0 0 3px #abcf58;
+}
+.quantity {
+  position: absolute;
+  right: 5%;
+  bottom: 0;
+  font-size: clamp(16px, 2.1vw, 21px);
+  line-height: 1;
+  text-shadow:
+    2px 2px #19151a,
+    -1px -1px #19151a;
+}
+.condition {
+  position: absolute;
+  bottom: 2px;
+  width: 86%;
+  height: 5px;
+  background: linear-gradient(to right, #add94a var(--remaining), #1e1719 var(--remaining));
+  border: 1px solid #181610;
+}
+#recipes {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.recipe-entry {
+  display: flex;
+  gap: 2px;
+}
+.recipe {
+  flex: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 8px;
+  min-height: 54px;
+  background: #282127;
+  color: #d9c7af;
+  text-align: left;
+  font-size: 22px;
+  line-height: 1.05;
+  border: 2px solid #1f191e;
+}
+.recipe:disabled {
+  cursor: default;
+}
+.recipe canvas {
+  width: 37px;
+  image-rendering: pixelated;
+}
+.recipe small {
+  display: block;
+  font-size: 18px;
+  color: #daac93;
+}
+.recipe.ready {
+  background: #455934;
+  border-color: #86bd4a;
+  color: #fff4d8;
+}
+.recipe.ready:hover {
+  background: #587638;
+}
+.recipe .enough {
+  color: #b4e47c;
+}
+.variants {
+  min-width: 50px;
+  background: #64564d;
+  color: #ffedc5;
+  font-size: 18px;
+  border: 2px solid #241e20;
+}
+.store-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#panel.workshop .store-actions .btn {
+  width: min(170px, 35%);
+}
+#craftNote {
+  text-align: left;
+  color: #c7ea87;
+}
+#pickNote {
+  text-align: left;
+  font-size: 19px;
+}
+#mining,
+#prompt {
+  position: absolute;
+  top: calc(50% + 24px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #201c21cc;
+  font-size: 18px;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+#mining {
+  min-width: 128px;
+  max-width: 90%;
+  white-space: normal;
+  text-align: center;
+  padding-bottom: 9px;
+}
+#mining i {
+  background: #ace352;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 5px;
+}
+#prompt:empty,
+#mining:not([hidden]) + #prompt {
+  display: none;
+}
+#hud.survival #stats {
+  top: 76px;
+}
+#hud.survival [data-action='flight'] {
+  display: none;
+}
+#hud.survival .touch-tools {
+  grid-template-columns: 83px;
+}
+#hud.survival #hint {
+  max-width: 50vw;
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #panel.workshop .store {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+  }
+  #panel.workshop {
+    height: 100%;
+    gap: 8px;
+  }
+  .storage .slots,
+  .outputs .slots {
+    width: min(100%, 54vh);
+    align-self: center;
+  }
+  .store > section {
+    gap: 4px;
+  }
+  #pickNote,
+  .label-line,
+  #craftNote,
+  .recipe small {
+    font-size: 17px;
+  }
+  #panel.workshop h2 {
+    font-size: 27px;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #panel.workshop {
+    height: 100%;
+    padding: 10px;
+    gap: 6px;
+  }
+  #panel.workshop h2 {
+    display: none;
+  }
+  #panel.workshop .store {
+    gap: 10px;
+    grid-template-columns: 1.12fr 1fr;
+  }
+  .store > section {
+    gap: 4px;
+    overflow: auto;
+  }
+  .storage .slots,
+  .outputs .slots {
+    width: min(100%, calc((100dvh - 185px) * 2.25));
+    min-width: min(100%, 264px);
+    align-self: center;
+  }
+  .store-actions .btn {
+    min-height: 37px;
+  }
+  #pickNote,
+  .label-line,
+  #craftNote,
+  .recipe small {
+    font-size: 16px;
+  }
+  .recipe {
+    padding: 3px 6px;
+    font-size: 19px;
+  }
+  .recipe canvas {
+    width: 28px;
+  }
+  .variants {
+    min-width: 39px;
+    font-size: 16px;
+  }
+  #panel:has(.modes) {
+    width: min(650px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+    align-items: center;
+  }
+  #panel:has(.modes) h2 {
+    grid-column: 1/-1;
+  }
+  #panel:has(.modes) #type {
+    max-width: 68%;
+  }
+  #panel:has(.modes) #description {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  #panel:has(.modes) #seed {
+    grid-column: 2;
+  }
+  #panel:has(.modes) #name {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  #panel:has(.modes) label {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  #panel:has(.modes) #back {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  #panel:has(.modes) #create {
+    grid-row: 5;
+    grid-column: 1/-1;
+  }
 }

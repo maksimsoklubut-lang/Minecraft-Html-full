@@ -1,5 +1,7 @@
 import { listWorlds, loadWorld, saveWorld, deleteWorld, validateWorld } from './saves.js'
 import { blocks, icon } from './blocks.js'
+import { prepareSurvival } from './survival.js'
+import { durability } from './items.js'
 import { glyph } from './icons.js'
 import { play, setVolume } from './audio.js'
 
@@ -34,8 +36,12 @@ export function escapeMenu() {
 const returnButton = '<button class="btn" id="back">Back</button>'
 const uid = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(16).padStart(8, '0')).join('')
-function makeWorld(name = 'Mossvale', seed = 12345, flat = false) {
-  return {
+export function modeName(w) {
+  return w.mode === 'survival' ? 'Survival' : 'Creative'
+}
+function makeWorld(name = 'Mossvale', seed = 12345, flat = false, mode = 'creative') {
+  const w = {
+    mode,
     id: uid(),
     name,
     seed,
@@ -47,6 +53,7 @@ function makeWorld(name = 'Mossvale', seed = 12345, flat = false) {
     slot: 0,
     edits: {}
   }
+  return mode === 'survival' ? prepareSurvival(w) : w
 }
 function seedNumber(value) {
   if (!value) return crypto.getRandomValues(new Int32Array(1))[0]
@@ -127,32 +134,34 @@ export function controls(done) {
   const pairs = [
     ['W A S D', 'Move'],
     ['Mouse / drag', 'Look around'],
-    ['Left / right click', 'Break / place'],
-    ['Middle click', 'Copy block'],
+    ['Left / right click', 'Mine / use or place'],
+    ['Middle click', 'Pick block'],
     ['1–9 / wheel', 'Select slot'],
     ['E', 'Inventory'],
     ['Space', 'Jump / ascend'],
     ['Shift', 'Sneak / descend'],
     ['Ctrl', 'Sprint'],
-    ['F / double Space', 'Toggle flight'],
+    ['F / double Space', 'Fly in Creative'],
     ['F3', 'Performance'],
     ['Esc', 'Pause / back']
   ]
   modal(
     'How to Play',
-    '<p>Build freely in Creative mode. Aim the crosshair at a block within six blocks of you.</p><div class="keylist">' +
+    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><div class="keylist">' +
       pairs
         .flat()
         .map((text) => '<span>' + text + '</span>')
         .join('') +
-      '</div><p>On touchscreens, drag to look and use the stick to move. Hold Break or Place to repeat. Tap Fly to fly, then use Jump and Down.</p>' +
+      '</div><p>On touchscreens, drag to look and use the stick to move. Select food and press Use to eat. Hold Down to place against a workstation. In Creative, use Fly, Jump and Down.</p>' +
       returnButton,
     done
   )
 }
-function download(record) {
+export function download(record) {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(record)], { type: 'application/json' }))
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify({ ...record, updated: Date.now() })], { type: 'application/json' })
+  )
   a.download = record.name + '.mossvale.json'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 2000)
@@ -193,29 +202,49 @@ export function bindMenu(start) {
       start(makeWorld())
     }
   }
-  function create() {
+  function create(backTo = worlds) {
     modal(
       'New World',
-      `<input id="name" maxlength="60" aria-label="World name" value="New World">
+      `<div class="row modes"><button class="btn green" id="survival">Survival</button><button class="btn" id="creative">Creative</button></div>
+      <p id="description"></p>
+      <input id="name" maxlength="60" aria-label="World name" value="New World">
       <input id="seed" placeholder="Seed (leave blank for random)" aria-label="Seed" maxlength="64">
       <label>Terrain<select id="type"><option>Natural</option><option>Superflat</option></select></label>
-      <p>Creative mode · Unlimited blocks</p>
       <button class="btn green" id="create">Create &amp; Play</button>${returnButton}`,
-      worlds
+      backTo
     )
+    let mode
+    function choose(id) {
+      mode = id
+      for (const m of ['creative', 'survival']) {
+        $(m).classList.toggle('green', m === mode)
+        $(m).setAttribute('aria-pressed', String(m === mode))
+      }
+      $('description').textContent =
+        mode === 'survival'
+          ? 'Gather wood, craft tools and find food. Keep items on death.'
+          : 'Build freely with unlimited blocks and flight.'
+    }
+    $('survival').onclick = () => choose('survival')
+    $('creative').onclick = () => choose('creative')
+    $('survival').prepend(icon(65))
+    $('creative').prepend(icon(1))
+    choose('survival')
     $('create').onclick = () =>
       start(
         makeWorld(
           $('name').value.trim() || 'New World',
           seedNumber($('seed').value.trim()),
-          $('type').selectedIndex === 1
+          $('type').selectedIndex === 1,
+          mode
         )
       )
   }
+  $('fresh').onclick = () => create(close)
   function manage(w) {
     modal(
       w.name,
-      `<p>Seed ${w.seed} · ${w.flat ? 'Superflat' : 'Natural'} · Creative</p>
+      `<p>Seed ${w.seed} · ${w.flat ? 'Superflat' : 'Natural'} · ${modeName(w)}</p>
       <button class="btn green" id="open">Play World</button>
       <button class="btn" id="rename">Rename</button>
       <button class="btn" id="export">Export</button>
@@ -269,7 +298,7 @@ export function bindMenu(start) {
       <p>Worlds are saved in this browser.</p>${returnButton}`,
       close
     )
-    $('new').onclick = create
+    $('new').onclick = () => create()
     $('import').onclick = () => $('file').click()
     $('file').onchange = async (e) => {
       try {
@@ -278,8 +307,18 @@ export function bindMenu(start) {
         if (file.size > 32 * 1024 * 1024) return notify('Save exceeds 32 MB')
         const record = validateWorld(JSON.parse(await file.text()))
         record.id = uid()
-        await saveWorld(record)
-        worlds()
+        try {
+          await saveWorld(record)
+          worlds()
+        } catch {
+          modal(
+            'Temporary World',
+            '<p>This browser cannot store the imported world. Export a new copy before leaving.</p><button id="temporary" class="btn green">Play Once</button>' +
+              returnButton,
+            worlds
+          )
+          $('temporary').onclick = () => start(record)
+        }
       } catch {
         notify('Could not import this save file')
       }
@@ -297,7 +336,11 @@ export function bindMenu(start) {
         text.textContent = row.name
         const info = document.createElement('small')
         info.textContent =
-          (row.flat ? 'Superflat' : 'Natural') + ' · ' + new Date(row.updated).toLocaleDateString('en')
+          modeName(row) +
+          ' · ' +
+          (row.flat ? 'Superflat' : 'Natural') +
+          ' · ' +
+          new Date(row.updated).toLocaleDateString('en')
         text.append(info)
         button.append(icon(row.flat ? 9 : 1), text, '›')
         button.onclick = async () => {
@@ -315,15 +358,51 @@ export function bindMenu(start) {
   }
   $('worlds').onclick = worlds
 }
+function stackButton(stack) {
+  const b = document.createElement('button')
+  b.type = 'button'
+  if (!stack) {
+    b.title = 'Empty slot'
+    b.setAttribute('aria-label', b.title)
+    return b
+  }
+  const { id, count, wear } = stack
+  b.title = blocks[id].name
+  b.append(icon(id))
+  if (count > 1) {
+    const qty = document.createElement('span')
+    qty.className = 'quantity'
+    qty.textContent = count
+    b.append(qty)
+  }
+  const max = durability(id)
+  if (max) {
+    const bar = document.createElement('i')
+    bar.className = 'condition'
+    bar.style.setProperty('--remaining', Math.max(0, 100 - (100 * wear) / max) + '%')
+    b.append(bar)
+    b.title += ' · ' + Math.max(0, max - wear) + ' / ' + max
+  }
+  b.setAttribute('aria-label', b.title + (count > 1 ? ' × ' + count : ''))
+  return b
+}
+// Preserve each 64×64 canvas across selection changes. Include count and
+// wear in the key because splitting and mining can mutate a stack in place.
+export function stackAt(container, index, stack) {
+  const key = stack ? [stack.id, stack.count, stack.wear].join('/') : ''
+  const previous = container.children[index]
+  if (previous?.dataset.stack === key) return previous
+  const b = stackButton(stack)
+  b.dataset.stack = key
+  if (previous) previous.replaceWith(b)
+  else container.append(b)
+  return b
+}
 export function slots(container, w, select) {
-  container.replaceChildren()
   w.hotbar.forEach((id, index) => {
-    const b = document.createElement('button')
-    b.title = blocks[id].name
+    const b = stackAt(container, index, w.mode === 'survival' ? w.pack[index] : { id, count: 1 })
     b.classList.toggle('selected', w.slot === index)
-    b.append(icon(id))
     b.onclick = () => select(index)
-    container.append(b)
   })
 }
 export function inventory(w, done) {
@@ -348,7 +427,7 @@ export function inventory(w, done) {
     grid.replaceChildren()
     const term = $('search').value.toLowerCase().trim()
     blocks.forEach(({ name }, id) => {
-      if (!id || !name.toLowerCase().includes(term)) return
+      if (!id || blocks[id].item || !name.toLowerCase().includes(term)) return
       const b = document.createElement('button')
       b.append(icon(id))
       b.title = name

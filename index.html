@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#263324">
-<title>Mossvale · Creative Sandbox</title>
+<title>Mossvale · Survival &amp; Creative</title>
 <link rel="icon" href="./assets/mark.svg">
 <link rel="preload" href="./vendor/ui.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="./style.css">
@@ -18,12 +18,15 @@
     <img id="title" alt="Mossvale" src="./assets/title.svg">
     <nav>
       <button class="btn green" id="play" data-icon="play">Play</button>
+      <button class="btn" id="fresh" data-icon="new">New World</button>
+      <div class="row extras">
       <button class="btn" id="worlds" data-icon="world">My Worlds</button>
       <button class="btn" id="settings" data-icon="gear">Settings</button>
+      </div>
     </nav>
   </div>
   <footer>
-    <span>Alpha 0.1.1</span>
+    <span>Alpha 0.2.0</span>
     <div class="row">
       <button id="help" class="btn square" title="How to play" aria-label="How to play" data-icon="book"></button>
       <button id="sound" class="btn square" title="Toggle sound" aria-label="Toggle sound" data-icon="sound"></button>
@@ -36,6 +39,8 @@
   <div id="hint"></div>
   <div id="touch"></div>
   <div id="cross"></div>
+  <div id="mining" hidden><span></span><i></i></div>
+  <div id="prompt"></div>
   <div id="held"></div>
   <div id="hotbar" class="slots"></div>
   <div id="item"></div>

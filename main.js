@@ -1,7 +1,12 @@
 import { LiteView } from './src/lite-view.js'
 import { View } from './src/view.js'
 import { Player } from './src/player.js'
-import { surface } from './src/terrain.js'
+import { safeSpawn } from './src/spawn.js'
+import { Vitals, newVitals } from './src/vitals.js'
+import { meters } from './src/meters.js'
+import { mine } from './src/items.js'
+import { chestKey, stationFor, spend, takeBlock } from './src/survival.js'
+import { workshop } from './src/workshop.js'
 import { Wildlife } from './src/wildlife.js'
 import { blocks, icon, atlasReady } from './src/blocks.js'
 import { setupInput } from './src/input.js'
@@ -10,6 +15,7 @@ import { saveWorld } from './src/saves.js'
 import {
   $,
   bindMenu,
+  download,
   modal,
   close,
   escapeMenu,
@@ -17,6 +23,7 @@ import {
   options,
   controls,
   inventory,
+  modeName,
   slots,
   notify
 } from './src/menu.js'
@@ -56,7 +63,8 @@ let last,
   frames = 0,
   sampleTime = 0,
   goodSamples = 0
-let saving = false
+let saving = false,
+  saveFailed = false
 
 function look(dx, dy) {
   player.look((dx * settings.sensitivity) / 100, (dy * settings.sensitivity) / 100)
@@ -67,10 +75,12 @@ const input = setupInput(canvas, {
   look,
   pause,
   action,
+  cancelBreak,
   slot,
   inventory: bag,
   cycle: (direction) => slot((record.slot + direction + 9) % 9),
   flight: () => {
+    if (vitals) return
     player.toggleFlight()
     notify(player.flying ? 'Flight enabled' : 'Flight disabled')
   },
@@ -80,50 +90,33 @@ const input = setupInput(canvas, {
 })
 const selected = () => record.hotbar[record.slot]
 const plant = (id) => id === 23 || id === 24 || id === 25 || id === 30
+let vitals = null,
+  mining = null
+function cancelBreak() {
+  mining = null
+  $('mining').hidden = true
+}
+function itemLabel(text) {
+  clearTimeout(handTimer)
+  $('item').textContent = text
+  handTimer = setTimeout(() => ($('item').textContent = ''), 1450)
+}
 function slot(index, silent = false) {
+  cancelBreak()
   record.slot = index
   slots($('hotbar'), record, slot)
   const id = selected()
-  $('held').replaceChildren(icon(id))
-  clearTimeout(handTimer)
-  $('item').textContent = silent ? '' : blocks[id].name
-  handTimer = setTimeout(() => ($('item').textContent = ''), 1350)
+  const held = $('held')
+  if (held.dataset.id !== String(id)) {
+    held.dataset.id = id
+    held.replaceChildren(...(id ? [icon(id)] : []))
+  }
+  itemLabel(silent ? '' : id ? blocks[id].name : 'Empty hand')
 }
 function target() {
   return player.pick(world.get, selected() === 6)
 }
-function action(kind) {
-  const hit = target()
-  if (!hit) return
-  let { x, y, z, id, nx, ny, nz } = hit
-  if (kind === 'pick') {
-    const existing = record.hotbar.indexOf(id)
-    if (existing < 0) record.hotbar[record.slot] = id
-    slot(existing < 0 ? record.slot : existing)
-    return
-  }
-  if (kind === 'break') {
-    if (y === 0) return
-    if (!world.set(x, y, z, 0)) return
-    if (plant(world.get(x, y + 1, z))) world.set(x, y + 1, z, 0)
-    play('break', id)
-    view.scatter?.(hit, elapsed)
-  } else {
-    if (!plant(id)) {
-      x += nx
-      y += ny
-      z += nz
-    }
-    const there = world.get(x, y, z)
-    id = selected()
-    if (there !== 0 && there !== 6 && !plant(there)) return
-    if (plant(id)) {
-      const ground = world.get(x, y - 1, z)
-      if (!ground || plant(ground) || ground === 6) return
-    } else if (id !== 6 && player.overlaps(x, y, z)) return
-    if (!world.set(x, y, z, id)) return
-    play('place', id)
-  }
+function swing() {
   $('held').animate?.(
     [
       { transform: 'rotate(-9deg)' },
@@ -132,6 +125,102 @@ function action(kind) {
     ],
     { duration: 180 }
   )
+}
+function startBreak(hit) {
+  if (!hit) return
+  const key = chestKey(hit)
+  if (mining?.key === key) return
+  const { seconds, drop, requiredTool } = mine(hit.id, selected())
+  if (!Number.isFinite(seconds)) return itemLabel('Unbreakable')
+  mining = { hit, key, seconds, progress: 0, strike: 0 }
+  $('mining').hidden = false
+  $('mining').firstChild.textContent =
+    blocks[hit.id].name + (drop ? '' : ' · Needs ' + blocks[requiredTool].name)
+  $('mining').lastChild.style.width = '0%'
+}
+function finishBreak(hit) {
+  const { x, y, z, id } = hit
+  if (vitals) {
+    cancelBreak()
+    const { error, loot, broken } = takeBlock(record, world, hit)
+    if (error) return itemLabel(error)
+    vitals.activity()
+    slot(record.slot, true)
+    if (broken) itemLabel('Tool broke')
+    else if (loot) itemLabel('+1 ' + blocks[loot].name)
+  } else if (y === 0 || !world.set(x, y, z, 0)) return
+  if (plant(world.get(x, y + 1, z))) world.set(x, y + 1, z, 0)
+  play('break', id)
+  view.scatter?.(hit, elapsed)
+  swing()
+}
+function dig(dt, hit) {
+  if (!mining) return
+  if (!hit || mining.key !== chestKey(hit) || mining.hit.id !== hit.id) return cancelBreak()
+  mining.progress += dt
+  if (mining.progress >= mining.seconds) return finishBreak(hit)
+  if (mining.progress >= mining.strike) {
+    swing()
+    play('step', hit.id)
+    mining.strike += 0.35
+  }
+  $('mining').lastChild.style.width = Math.floor((100 * mining.progress) / mining.seconds) + '%'
+}
+function action(kind, repeated = false) {
+  const hit = target()
+  if (kind === 'break') {
+    if (vitals) startBreak(hit)
+    else if (hit) finishBreak(hit)
+    return
+  }
+  cancelBreak()
+  const id = selected()
+  if (kind === 'pick') {
+    if (!hit) return
+    const existing = record.hotbar.indexOf(hit.id)
+    if (existing < 0) {
+      if (vitals) return itemLabel('Block not on hotbar')
+      record.hotbar[record.slot] = hit.id
+    }
+    slot(existing < 0 ? record.slot : existing)
+    return
+  }
+  if (vitals) {
+    if (hit && stationFor(hit.id) && !input.read().down) {
+      if (!repeated) bag(stationFor(hit.id), chestKey(hit))
+      return
+    }
+    if (id === 65 || id === 76) {
+      if (repeated) return
+      if (!vitals.eat(id)) return itemLabel('Already full')
+      spend(record)
+      play('place', 5)
+      slot(record.slot, true)
+      itemLabel('Ate ' + blocks[id].name)
+      return
+    }
+    if (!id || blocks[id].item) return
+  }
+  if (!hit) return
+  let { x, y, z, nx, ny, nz } = hit
+  if (!plant(hit.id)) {
+    x += nx
+    y += ny
+    z += nz
+  }
+  const there = world.get(x, y, z)
+  if (there !== 0 && there !== 6 && !plant(there)) return
+  if (plant(id)) {
+    const ground = world.get(x, y - 1, z)
+    if (!ground || plant(ground) || ground === 6) return
+  } else if (id !== 6 && player.overlaps(x, y, z)) return
+  if (!world.set(x, y, z, id)) return
+  if (vitals) {
+    spend(record)
+    slot(record.slot, true)
+  }
+  play('place', id)
+  swing()
 }
 function resize() {
   if (view) view.resize(scale, settings.fov)
@@ -176,16 +265,32 @@ function frame(now) {
   const step = Math.min(0.1, dt)
   elapsed += step
   if (settings.dayCycle) record.time = (record.time + step / 1200) % 1
-  player.tick(step, input.read(), world.get, play)
+  const controls = input.read()
+  if (vitals && record.vitals.hunger <= 6) controls.sprint = false
+  player.tick(step, controls, world.get, play)
+  const hit = target()
+  if (vitals) {
+    const before = record.vitals.health
+    const cause = vitals.update(step, player, controls)
+    meters(record.vitals)
+    if (before > record.vitals.health) play('hurt')
+    if (cause) return death(cause)
+    dig(step, hit)
+    const prompt = hit && stationFor(hit.id) && !controls.down ? 'Use · ' + blocks[hit.id].name : ''
+    if ($('prompt').textContent !== prompt) $('prompt').textContent = prompt
+  }
   world.move(player.x, player.z, settings.distance, player.eyeY)
   animals?.update(step, player, world.get, light)
-  light = view.draw(player, target(), record.time, elapsed, settings.distance, settings.clouds)
+  light = view.draw(player, hit, record.time, elapsed, settings.distance, settings.clouds)
   frameId = requestAnimationFrame(frame)
 }
 function resume() {
   close()
   mode = 'game'
   $('hud').hidden = false
+  $('hud').classList.toggle('survival', !!vitals)
+  input.setSurvival(!!vitals)
+  meters(vitals ? record.vitals : null)
   $('home').hidden = true
   canvas.hidden = false
   if (!view.lite && settings.animals && !animals)
@@ -206,33 +311,80 @@ function resume() {
 function stop(next) {
   mode = next
   cancelAnimationFrame(frameId)
+  cancelBreak()
+  $('prompt').textContent = ''
   input.reset()
   $('hud').hidden = true
   clearTimeout(hintTimer)
   $('hint').textContent = ''
 }
-function bag() {
-  if (!active()) return
+function bag(station = 'hand', key = null) {
+  if (!active() && mode !== 'pause') return
   stop('bag')
-  inventory(record, resume)
+  if (!vitals) return inventory(record, resume)
+  const chest = station === 'chest' ? (record.chests[key] ??= Array(27).fill(null)) : null
+  workshop(record, station, chest, resume)
+}
+function death(cause) {
+  stop('death')
+  save()
+  modal(
+    'You Died',
+    '<p id="cause"></p><p>Your items will stay with you.</p><button class="btn green" id="respawn">Respawn</button><button class="btn" id="goHome">Save &amp; Quit</button>',
+    null
+  )
+  $('cause').textContent = cause
+  $('respawn').onclick = () => {
+    const w = record
+    w.player = safeSpawn(w)
+    w.vitals = newVitals()
+    w.peakY = null
+    quit()
+    start(w)
+  }
+  $('goHome').onclick = () => saveAndQuit(() => death(cause))
 }
 async function save() {
   if (!world || !player) return false
   record.player = player.snapshot()
+  if (vitals) record.peakY = vitals.peakY
+  const current = record
   try {
-    await saveWorld(record)
+    await saveWorld(current)
+    if (current === record) saveFailed = false
     return true
   } catch {
-    notify('Could not save. Check browser storage.')
+    if (current === record && !saveFailed) {
+      saveFailed = true
+      notify('Storage unavailable. Use Save & Quit to export a backup.')
+    }
     return false
   }
+}
+async function saveAndQuit(back) {
+  if (saving) return
+  const screen = mode,
+    current = record
+  saving = true
+  const ok = await save()
+  saving = false
+  if (mode !== screen || current !== record) return
+  if (ok) return quit()
+  modal(
+    'Save failed',
+    '<p>This browser could not save your world. Export a file and use My Worlds → Import to play again.</p><button id="backup" class="btn green">Export World</button><button id="leave" class="btn danger">Discard &amp; Quit</button><button id="back" class="btn">Back</button>',
+    back
+  )
+  $('backup').onclick = () => download(current)
+  $('leave').onclick = quit
 }
 function quit() {
   stop('title')
   animals?.dispose()
   animals = null
   world?.dispose()
-  world = record = player = null
+  world = record = player = vitals = null
+  meters(null)
   if (view) view.world = null
   close()
   $('home').hidden = false
@@ -251,34 +403,16 @@ function pause() {
     <button class="btn" id="exit">Save &amp; Quit</button>`,
     resume
   )
-  $('worldTitle').textContent = record.name + ' · Creative'
+  $('worldTitle').textContent = record.name + ' · ' + modeName(record)
   $('resume').onclick = resume
-  $('bag').onclick = () => {
-    mode = 'bag'
-    inventory(record, resume)
-  }
+  $('bag').onclick = () => bag()
   $('prefs').onclick = () =>
     options(() => {
       scale = settings.scale / 100
       pause()
     })
   $('guide').onclick = () => controls(pause)
-  $('exit').onclick = async () => {
-    if (saving) return
-    saving = true
-    const ok = await save()
-    saving = false
-    if (mode !== 'pause') return
-    if (ok) quit()
-    else {
-      modal(
-        'Save failed',
-        '<p>Leave without saving your last changes?</p><button id="leave" class="btn danger">Discard &amp; Quit</button><button id="back" class="btn">Back</button>',
-        pause
-      )
-      $('leave').onclick = quit
-    }
-  }
+  $('exit').onclick = () => saveAndQuit(pause)
 }
 $('pause').onclick = pause
 window.addEventListener('keydown', (e) => {
@@ -303,6 +437,7 @@ setInterval(() => {
 async function start(data) {
   if (mode !== 'title' || !data) return
   mode = 'loading'
+  saveFailed = false
   modal(
     'Growing the world',
     '<progress id="progress" max="1" value="0"></progress><p id="loading"></p>',
@@ -329,9 +464,12 @@ async function start(data) {
     scale = settings.scale / 100
     resize()
     world = view.load(record, fail)
-    player = new Player(
-      record.player || { y: surface(record.seed, 0, 0, record.flat) + 1, pitch: -0.19 }
-    )
+    player = new Player(record.player || safeSpawn(record))
+    if (record.mode === 'survival') {
+      vitals = new Vitals(record.vitals)
+      vitals.peakY = record.peakY ?? null
+      player.flying = false
+    }
     world.move(player.x, player.z, settings.distance, player.eyeY)
     const loading = () => {
       if (record !== data) return
@@ -343,13 +481,16 @@ async function start(data) {
       }
       try {
         resume()
-        if (view.lite) notify('Compatibility mode · Short view distance')
+        if (vitals && !record.player) notify('Hold Break on a log, then open Inventory.')
+        else if (view.lite) notify('Compatibility mode · Short view distance')
       } catch (error) {
         fail(error)
         return
       }
       if (!record.player) {
-        $('hint').textContent = 'WASD  Move    ·    E  Inventory    ·    F  Fly    ·    Esc  Pause'
+        $('hint').textContent = vitals
+          ? 'WASD  Move    ·    E  Craft    ·    Esc  Pause'
+          : 'WASD  Move    ·    E  Inventory    ·    F  Fly    ·    Esc  Pause'
         hintTimer = setTimeout(() => ($('hint').textContent = ''), 6500)
       }
       save()

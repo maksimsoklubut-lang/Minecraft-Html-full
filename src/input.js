@@ -132,7 +132,7 @@ export function setupInput(canvas, callbacks) {
   function repeat(p, delay = 320) {
     p.timer = setTimeout(() => {
       if (!callbacks.active()) return
-      callbacks.action(p.action)
+      callbacks.action(p.action, true)
       if (pointers.has(p.id)) repeat(p, 165)
     }, delay)
   }
@@ -195,12 +195,16 @@ export function setupInput(canvas, callbacks) {
       knob.style.transform = ''
     }
     if (clicked && p.pending && callbacks.active()) callbacks.action(p.action)
+    else if (p.action === 'break' && !pressed('break')) callbacks.cancelBreak?.()
   }
 
   canvas.style.touchAction = 'none'
   canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   canvas.addEventListener('pointerdown', begin)
   ui.addEventListener('pointerdown', begin)
+  // Pointerdown may replace the whole HUD with a workshop. Suppress the
+  // synthetic touch click that would otherwise craft whatever is underneath.
+  ui.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false })
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', (e) => release(e.pointerId, true))
   window.addEventListener('pointercancel', (e) => release(e.pointerId))
@@ -213,5 +217,8 @@ export function setupInput(canvas, callbacks) {
     locked = false
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
-  return { read, reset, lock }
+  function setSurvival(enabled) {
+    ui.querySelector('[data-action=place]').lastChild.nodeValue = enabled ? 'Use' : 'Place'
+  }
+  return { read, reset, lock, setSurvival }
 }

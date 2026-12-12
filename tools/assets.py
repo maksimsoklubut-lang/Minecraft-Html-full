@@ -59,17 +59,43 @@ def texture(source, folder, name, frame=0):
     return tile
 
 
-def make_atlas(source, tiles):
+def chest_faces(source, textures):
+    """Map the chest entity's lid, body and clasp UVs to cube faces."""
+    data = source.read(textures + 'entity/chest/normal.png')
+    skin = Image.open(io.BytesIO(data)).convert('RGBA')
+    front = Image.new('RGBA', (14, 14))
+    front.paste(skin.crop((14, 14, 28, 19)), (0, 0))
+    # The lid and base share the dark horizontal seam at row four.
+    front.paste(skin.crop((14, 33, 28, 43)), (0, 4))
+    front.paste(skin.crop((1, 1, 3, 5)), (6, 2))
+    faces = {
+        'chest_front': front,
+        'chest_top': skin.crop((14, 0, 28, 14)),
+        'chest_bottom': skin.crop((28, 19, 42, 33)),
+    }
+    return {name: face.resize((16, 16), Image.Resampling.NEAREST)
+            for name, face in faces.items()}
+
+
+def make_atlas(source, tiles, items):
     folder = next(p for p in source.namelist() if p.endswith('/textures/blocks/stone.png'))
     folder = folder.removesuffix('stone.png')
+    textures = folder.removesuffix('blocks/')
+    chest = chest_faces(source, textures)
     atlas = Image.new('RGBA', (256, 256))
-    assert len(tiles) <= 64
+    assert len(tiles) == 64 and len(items) <= 32
     for block, (_, _, *faces) in enumerate(tiles):
         for face, filename in enumerate(faces):
             if filename:
                 index = block + face * 64
-                tile = texture(source, folder, filename)
+                # Skip the two rows occupied by inventory sprites.
+                if index >= 160:
+                    index += 32
+                tile = chest[filename] if filename in chest else texture(source, folder, filename)
                 atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
+    for index, (_, filename) in enumerate(items, start=160):
+        tile = texture(source, textures + 'items/', filename)
+        atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
     # Reserve the last two rows for water, in the order used by the shader.
     for frame in range(32):
         tile = texture(source, folder, 'water_still', frame)
@@ -98,8 +124,9 @@ if __name__ == '__main__':
         sys.exit(__doc__)
     text = (ROOT / 'src/blocks.js').read_text(encoding='utf-8')
     tiles, _ = json.JSONDecoder().raw_decode(text.split('const tiles = ')[1])
+    items, _ = json.JSONDecoder().raw_decode(text.split('const items = ')[1])
     ASSETS.mkdir(exist_ok=True)
     with zipfile.ZipFile(sys.argv[1]) as source:
-        make_atlas(source, tiles)
+        make_atlas(source, tiles, items)
     with zipfile.ZipFile(sys.argv[2]) as source:
         make_sounds(source, tiles)

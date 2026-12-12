@@ -1,4 +1,5 @@
 const paths = {
+  new: 'M6 1h4v5h5v4h-5v5H6v-5H1V6h5z',
   play: 'M3 1h2v1h2v1h2v1h2v1h2v1h1v4h-1v1h-2v1H9v1H7v1H5v1H3z',
   world:
     'M5 0h6v1h2v1h1v1h1v2h1v6h-1v2h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1v-2H0V5h1V3h1V2h1V1h2ZM4 3v2H2v3h3v2h2v4h3v-2h1v-2h2V8h-3V7H6V5h2V3H7V2H5v1zM11 3v2h1v1h2V5h-1V3Z',

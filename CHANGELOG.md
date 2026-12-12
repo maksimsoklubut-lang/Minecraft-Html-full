@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 — Survival and crafting
+
+- Added Survival and Creative choices to New World. Play still resumes the latest world or opens a Creative starter world.
+- Added health, hunger, air, food, fall damage, drowning, starvation and respawning with your items. New Survival worlds have oak, hay and three starting apples.
+- Added timed mining, tool requirements, durability, automatic collection, a 36-slot inventory and stack splitting.
+- Added 63 recipe variants including alternative wood and fuel choices. Craft at a table, smelt with logs or coal and store supplies in chests.
+- Saved Survival progress with each world. Added manual export and temporary import when browser storage fails. Older Creative saves remain compatible.
+- Reused unchanged inventory icons, reduced HUD updates and prevented touches on Use from activating recipes behind the button.
+- Included a downloadable standalone build in dist and updated the folder version's offline cache.
+
 ## 0.1.1 — Mobile compatibility
 
 - Recover from missing, blocked, failed or stalled module workers by processing chunk jobs in small batches on the main thread.
