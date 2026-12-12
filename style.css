@@ -593,3 +593,14 @@ footer button {
     gap: 6px 20px;
   }
 }
+#pixels {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+#game[hidden] + #pixels {
+  display: none;
+}

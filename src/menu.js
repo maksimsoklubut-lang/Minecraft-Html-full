@@ -59,6 +59,7 @@ export const settings = {
   distance: matchMedia('(pointer:coarse)').matches ? 4 : 6,
   scale: 100,
   auto: true,
+  compatibility: false,
   fov: 72,
   sensitivity: 100,
   volume: 65,
@@ -77,7 +78,7 @@ function apply() {
     localStorage.setItem('mossvale.settings', JSON.stringify(settings))
   } catch {}
 }
-export function options(done) {
+export function options(done, title = false) {
   const sliders = [
     ['distance', 'Chunk radius', 2, 9, 1, ''],
     ['scale', 'Resolution', 50, 100, 5, '%'],
@@ -86,6 +87,7 @@ export function options(done) {
     ['volume', 'Sound', 0, 100, 5, '%']
   ]
   const toggles = [
+    ...(title ? [['compatibility', 'Compatibility mode']] : []),
     ['auto', 'Adaptive resolution'],
     ['clouds', 'Clouds'],
     ['animals', 'Wildlife'],
@@ -181,7 +183,7 @@ export function bindMenu(start) {
     }
   }
   $('help').onclick = () => controls(close)
-  $('settings').onclick = () => options(close)
+  $('settings').onclick = () => options(close, true)
   $('play').onclick = async () => {
     try {
       const latest = (await listWorlds())[0]

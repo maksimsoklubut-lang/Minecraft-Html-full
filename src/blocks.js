@@ -75,7 +75,7 @@ export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
 }))
 
 // The same module is imported inside generation workers, without a document.
-const atlas = typeof document === 'undefined' ? null : new Image()
+export const atlas = typeof document === 'undefined' ? null : new Image()
 if (atlas) atlas.src = asset('atlas.png')
 export const atlasReady = atlas?.decode()
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 — Mobile compatibility
+
+- Recover from missing, blocked, failed or stalled module workers by processing chunk jobs in small batches on the main thread.
+- Render the playable voxel world through Canvas 2D when WebGL 2 is unavailable. The title screen also offers a manual compatibility switch.
+- Show a specific startup error if loading still fails. Updated the offline cache for the new modules.
+
 ## 0.1.0 — Creative alpha
 
 - Added an English title screen, controls reference, world manager and graphics settings.

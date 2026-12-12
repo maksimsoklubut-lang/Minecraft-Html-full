@@ -1,3 +1,4 @@
+import { LiteView } from './src/lite-view.js'
 import { View } from './src/view.js'
 import { Player } from './src/player.js'
 import { surface } from './src/terrain.js'
@@ -22,6 +23,28 @@ import {
 
 const canvas = $('game')
 let view, world, record, player, animals
+let webView,
+  liteView,
+  graphicsFailed = false
+
+function selectView() {
+  if (!settings.compatibility && !graphicsFailed) {
+    try {
+      if (!canvas.getContext('webgl2', { powerPreference: 'high-performance', alpha: false })) {
+        throw Error('WebGL 2 is unavailable')
+      }
+      webView ??= new View(canvas)
+      if (liteView) liteView.canvas.hidden = true
+      return webView
+    } catch (error) {
+      graphicsFailed = true
+      console.warn('Using software graphics.', error)
+    }
+  }
+  liteView ??= new LiteView(canvas)
+  liteView.canvas.hidden = false
+  return liteView
+}
 let mode = 'title',
   handTimer,
   hintTimer,
@@ -84,7 +107,7 @@ function action(kind) {
     if (!world.set(x, y, z, 0)) return
     if (plant(world.get(x, y + 1, z))) world.set(x, y + 1, z, 0)
     play('break', id)
-    view.scatter(hit, elapsed)
+    view.scatter?.(hit, elapsed)
   } else {
     if (!plant(id)) {
       x += nx
@@ -101,7 +124,7 @@ function action(kind) {
     if (!world.set(x, y, z, id)) return
     play('place', id)
   }
-  $('held').animate(
+  $('held').animate?.(
     [
       { transform: 'rotate(-9deg)' },
       { transform: 'translate(-35%,-20%) rotate(-36deg)' },
@@ -120,11 +143,13 @@ function sample(dt) {
   if (sampleTime < 1) return
   const fps = frames / sampleTime
   if (!$('stats').hidden) {
-    const info = view.renderer.info.render
+    const renderer = view.lite
+      ? 'Canvas 2D'
+      : view.renderer.info.render.calls + ' draws' + (world.local ? ' · Local' : '')
     const xyz = [player.x, player.y, player.z].map((x) => x.toFixed(1)).join('  ')
     $('stats').textContent = [
       Math.round(fps) + ' FPS   ' + (1000 / fps).toFixed(1) + ' ms   ' + Math.round(scale * 100) + '%',
-      info.calls + ' draws   ' + world.chunks.size + ' chunks',
+      renderer + '   ' + world.chunks.size + ' chunks',
       'XYZ ' + xyz,
       'Seed ' + record.seed
     ].join('\n')
@@ -163,7 +188,8 @@ function resume() {
   $('hud').hidden = false
   $('home').hidden = true
   canvas.hidden = false
-  if (settings.animals && !animals) animals = new Wildlife(view.scene, record.seed, record.flat)
+  if (!view.lite && settings.animals && !animals)
+    animals = new Wildlife(view.scene, record.seed, record.flat)
   if (!settings.animals && animals) {
     animals.dispose()
     animals = null
@@ -290,14 +316,16 @@ async function start(data) {
     quit()
     modal(
       'Could not load world',
-      '<p>Check that WebGL 2 and JavaScript workers are enabled, then reload the page.</p><button class="btn" id="back">Back</button>',
+      '<p id="reason"></p><button class="btn" id="back">Back</button>',
       close
     )
+    $('reason').textContent =
+      error?.message || 'Try Settings → Compatibility mode, or open the game in a full browser.'
   }
   try {
     await atlasReady
     if (record !== data) return
-    view ??= new View(canvas)
+    view = selectView()
     scale = settings.scale / 100
     resize()
     world = view.load(record, fail)
@@ -313,7 +341,13 @@ async function start(data) {
         frameId = requestAnimationFrame(loading)
         return
       }
-      resume()
+      try {
+        resume()
+        if (view.lite) notify('Compatibility mode · Short view distance')
+      } catch (error) {
+        fail(error)
+        return
+      }
       if (!record.player) {
         $('hint').textContent = 'WASD  Move    ·    E  Inventory    ·    F  Fly    ·    Esc  Pause'
         hintTimer = setTimeout(() => ($('hint').textContent = ''), 6500)

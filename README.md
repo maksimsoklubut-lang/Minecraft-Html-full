@@ -1,6 +1,6 @@
-# Mossvale · Alpha 0.1.0
+# Mossvale · Alpha 0.1.1
 
-A single-player creative sandbox for WebGL 2 browsers on desktop and mobile. Explore a seeded valley, build with 60 blocks, and keep multiple local worlds. The interface is in English.
+A single-player creative sandbox for modern browsers on desktop and mobile. Explore a seeded valley, build with 60 blocks, and keep multiple local worlds. The interface is in English.
 
 ![Starter valley](assets/valley.webp)
 
@@ -15,6 +15,14 @@ npm start
 Open [the local game](http://127.0.0.1:8080/). Use **Play** to enter the lakeside starter world or resume your latest save. **My Worlds → New World** accepts numeric or text seeds and includes Superflat terrain. Use seed **12345** for the lake house.
 
 The folder version uses ES modules and workers, so serve it over HTTP or HTTPS. For a single portable file, run `npm run portable` and open the resulting `Mossvale.html` in a browser. Local-file support for workers and persistent storage varies by browser. If the file viewer on a phone does not run JavaScript, use the browser with the hosted folder version.
+
+### Android and restricted file viewers
+
+Open the single HTML file in a browser that runs JavaScript. Version 0.1.1 automatically runs generation in small batches on the main thread if module workers are missing, blocked or unresponsive.
+
+When WebGL 2 is unavailable the game switches to a software renderer. You can also choose **Settings → Compatibility mode → Done** on the title screen before pressing **Play**. This mode uses a lower resolution, two chunks of view distance, simplified water and lighting, and omits wildlife and particle effects. The world format, inventory and controls stay the same.
+
+If a viewer blocks browser storage the world is temporary. For persistent saves use a regular browser with IndexedDB enabled and a stable URL. Check **My Worlds** and export important worlds before changing browser or file location.
 
 ### Phone on the same trusted Wi-Fi
 

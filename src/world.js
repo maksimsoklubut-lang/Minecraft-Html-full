@@ -1,6 +1,7 @@
 // One in-flight job per worker. Rebuild the priority list on movement,
 // not each frame. Retain one data-only chunk around the visible radius.
 import * as T from '../vendor/three.js'
+import { runJob } from './jobs.js'
 import { installTiling } from './mesh.js'
 
 function geometry({ position, color, uv, index }) {
@@ -48,44 +49,83 @@ export class World {
     installTiling(this.solid)
     this.waterFrame = { value: 0 }
     installTiling(this.water, this.waterFrame)
-    this.workers = Array.from(
-      { length: Math.min(3, Math.max(1, (navigator.hardwareConcurrency || 3) - 1)) },
-      () => {
+    this.onError = onError
+    this.disposed = false
+    this.local = typeof Worker !== 'function'
+    this.workers = []
+    if (this.local) return
+    const count = Math.min(3, Math.max(1, (globalThis.navigator?.hardwareConcurrency || 3) - 1))
+    try {
+      for (let i = 0; i < count; i++) {
         const worker = new Worker(globalThis.mossvaleWorker ?? new URL('./worker.js', import.meta.url), {
           type: 'module'
         })
-        worker.onerror = onError
+        this.workers.push(worker)
+        worker.onerror = worker.onmessageerror = (event) => {
+          event?.preventDefault?.()
+          this.fallback()
+        }
         worker.onmessage = ({ data }) => {
+          if (this.disposed || this.local) return
           const c = worker.job
+          if (!c || data?.key !== c.key || data.type !== (c.data ? 'mesh' : 'gen')) {
+            this.fallback()
+            return
+          }
+          clearTimeout(worker.timer)
           worker.job = null
           c.busy = false
-          if (this.chunks.get(c.key) === c) {
-            if (data.type === 'gen') {
-              c.data = data.data
-              for (const [i, id] of Object.entries(this.record.edits[c.key] || {})) c.data[i] = id
-            } else if (!this.dirty.has(c)) {
-              this.removeMeshes(c)
-              for (const part of ['solid', 'water']) {
-                if (!data[part].index.length) continue
-                const mesh = new T.Mesh(geometry(data[part]), this[part])
-                if (part === 'solid') {
-                  mesh.userData.surfaceCount = data.surfaceCount
-                  if (!this.showDeep) mesh.geometry.setDrawRange(0, data.surfaceCount)
-                }
-                mesh.position.set(c.cx * 16, 0, c.cz * 16)
-                mesh.updateMatrix()
-                mesh.matrixAutoUpdate = false
-                c.parts.push(mesh)
-                scene.add(mesh)
-              }
-              c.ready = true
-            }
-          }
+          this.complete(c, data)
           this.pump()
         }
-        return worker
       }
-    )
+    } catch {
+      // Security policies and some WebViews reject module workers up front.
+      this.fallback()
+    }
+  }
+  stopWorkers() {
+    for (const w of this.workers) {
+      clearTimeout(w.timer)
+      w.terminate()
+      const c = w.job
+      if (c) {
+        c.busy = false
+        // A remesh may be for a previously ready chunk. Preserve the edit
+        // even though dispatching this job removed it from the dirty set.
+        if (c.data && this.chunks.get(c.key) === c) this.dirty.add(c)
+      }
+    }
+    this.workers.length = 0
+  }
+  fallback() {
+    if (this.disposed || this.local) return
+    this.local = true
+    this.stopWorkers()
+    this.pump()
+  }
+  complete(c, data) {
+    if (this.chunks.get(c.key) !== c) return
+    if (data.type === 'gen') {
+      c.data = data.data
+      for (const [i, id] of Object.entries(this.record.edits[c.key] || {})) c.data[i] = id
+    } else if (!this.dirty.has(c)) {
+      this.removeMeshes(c)
+      for (const part of ['solid', 'water']) {
+        if (!data[part].index.length) continue
+        const mesh = new T.Mesh(geometry(data[part]), this[part])
+        if (part === 'solid') {
+          mesh.userData.surfaceCount = data.surfaceCount
+          if (!this.showDeep) mesh.geometry.setDrawRange(0, data.surfaceCount)
+        }
+        mesh.position.set(c.cx * 16, 0, c.cz * 16)
+        mesh.updateMatrix()
+        mesh.matrixAutoUpdate = false
+        c.parts.push(mesh)
+        this.scene.add(mesh)
+      }
+      c.ready = true
+    }
   }
   get = (x, y, z) => {
     if (y < 0) return 18
@@ -160,43 +200,72 @@ export class World {
     this.queue = [...this.chunks.values()].sort((a, b) => a.dist - b.dist)
     this.pump()
   }
+  nextChunk() {
+    for (const item of this.dirty) if (!item.busy && item.data) return item
+    return this.queue.find(
+      (t) =>
+        !t.busy &&
+        (!t.data ||
+          (!t.ready &&
+            t.visible &&
+            neighbors.every(([i, j]) => this.chunks.get(key(t.cx + i, t.cz + j))?.data)))
+    )
+  }
+  job(c) {
+    const { cx, cz, key: k } = c
+    if (!c.data) {
+      const { seed, flat } = this.record
+      return { type: 'gen', key: k, cx, cz, seed, flat }
+    }
+    this.dirty.delete(c)
+    const at = (i, j) => this.chunks.get(key(cx + i, cz + j))?.data
+    return {
+      type: 'mesh',
+      key: k,
+      data: c.data,
+      west: at(-1, 0),
+      east: at(1, 0),
+      north: at(0, -1),
+      south: at(0, 1)
+    }
+  }
+  runSlice() {
+    this.sliceTimer = null
+    if (this.disposed) return
+    // Each job is atomic. Yield to input, rendering and cancellation
+    // between small batches, prioritizing the current camera position.
+    const deadline = performance.now() + 6
+    try {
+      do {
+        const c = this.nextChunk()
+        if (!c) return
+        this.complete(c, runJob(this.job(c)))
+      } while (!this.disposed && performance.now() < deadline)
+    } catch (error) {
+      this.onError(error)
+      return
+    }
+    this.pump()
+  }
   pump() {
+    if (this.disposed) return
+    if (this.local) {
+      if (this.sliceTimer == null) this.sliceTimer = setTimeout(() => this.runSlice(), 0)
+      return
+    }
     for (const w of this.workers) {
       if (w.job) continue
-      let c
-      for (const item of this.dirty)
-        if (!item.busy && item.data) {
-          c = item
-          break
-        }
-      if (!c)
-        c = this.queue.find(
-          (t) =>
-            !t.busy &&
-            (!t.data ||
-              (!t.ready &&
-                t.visible &&
-                neighbors.every(([i, j]) => this.chunks.get(key(t.cx + i, t.cz + j))?.data)))
-        )
+      const c = this.nextChunk()
       if (!c) break
       w.job = c
       c.busy = true
-      const { cx, cz, key: k } = c
-      if (!c.data) {
-        const { seed, flat } = this.record
-        w.postMessage({ type: 'gen', key: k, cx, cz, seed, flat })
-      } else {
-        this.dirty.delete(c)
-        const at = (i, j) => this.chunks.get(key(cx + i, cz + j))?.data
-        w.postMessage({
-          type: 'mesh',
-          key: k,
-          data: c.data,
-          west: at(-1, 0),
-          east: at(1, 0),
-          north: at(0, -1),
-          south: at(0, 1)
-        })
+      // An unsupported module worker may silently ignore messages.
+      w.timer = setTimeout(() => this.fallback(), 5000)
+      try {
+        w.postMessage(this.job(c))
+      } catch {
+        this.fallback()
+        return
       }
     }
   }
@@ -211,7 +280,10 @@ export class World {
     return done / (total || 1)
   }
   dispose() {
-    for (const w of this.workers) w.terminate()
+    if (this.disposed) return
+    this.disposed = true
+    clearTimeout(this.sliceTimer)
+    this.stopWorkers()
     for (const c of this.chunks.values()) this.removeMeshes(c)
     this.solid.dispose()
     this.water.dispose()
