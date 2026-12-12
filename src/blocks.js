@@ -1,5 +1,7 @@
+import { asset } from './files.js'
 // Stable IDs for generator, renderer and saves. tools/assets.py also reads this
 // list as JSON. Columns are name, sound family, top, optional side and bottom.
+// prettier-ignore
 const tiles = [
   ["Air", "stone", null],
   ["Grass Block", "grass", "grass_top", "grass_side", "dirt"],
@@ -62,55 +64,59 @@ const tiles = [
   ["Purple Wool", "cloth", "wool_colored_purple"],
   ["Magenta Wool", "cloth", "wool_colored_magenta"],
   ["Pink Wool", "cloth", "wool_colored_pink"]
-];
+]
 
 export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
-  name, sound, top: id, side: side ? 64 + id : id, bottom: bottom ? 128 + id : id
-}));
+  name,
+  sound,
+  top: id,
+  side: side ? 64 + id : id,
+  bottom: bottom ? 128 + id : id
+}))
 
 // The same module is imported inside generation workers, without a document.
-const atlas = typeof document === 'undefined' ? null : new Image();
-if (atlas) atlas.src = new URL('../assets/atlas.png', import.meta.url).href;
-export const atlasReady = atlas?.decode();
+const atlas = typeof document === 'undefined' ? null : new Image()
+if (atlas) atlas.src = asset('atlas.png')
+export const atlasReady = atlas?.decode()
 
-const thumbnails = new Map();
+const thumbnails = new Map()
 
 function drawIcon(id) {
-  const block = blocks[id];
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
+  const block = blocks[id]
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const ctx = canvas.getContext('2d')
+  ctx.imageSmoothingEnabled = false
 
   function face(index, brightness, ...transform) {
-    ctx.setTransform(...transform);
-    ctx.drawImage(atlas, (index % 16) * 16, (index >> 4) * 16, 16, 16, 0, 0, 16, 16);
+    ctx.setTransform(...transform)
+    ctx.drawImage(atlas, (index % 16) * 16, (index >> 4) * 16, 16, 16, 0, 0, 16, 16)
     if (brightness < 1) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = `rgba(0,0,0,${1 - brightness})`;
-      ctx.fillRect(0, 0, 16, 16);
-      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalCompositeOperation = 'source-atop'
+      ctx.fillStyle = `rgba(0,0,0,${1 - brightness})`
+      ctx.fillRect(0, 0, 16, 16)
+      ctx.globalCompositeOperation = 'source-over'
     }
   }
 
   if ([23, 24, 25, 30].includes(id)) {
-    face(block.side, 1, 4, 0, 0, 4, 0, 0);
+    face(block.side, 1, 4, 0, 0, 4, 0, 0)
   } else {
-    face(block.top, 1, 1.75, .875, -1.75, .875, 32, 2);
-    face(block.side, .86, 1.75, .875, 0, 2, 4, 16);
-    face(block.side, .65, 1.75, -.875, 0, 2, 32, 30);
+    face(block.top, 1, 1.75, 0.875, -1.75, 0.875, 32, 2)
+    face(block.side, 0.86, 1.75, 0.875, 0, 2, 4, 16)
+    face(block.side, 0.65, 1.75, -0.875, 0, 2, 32, 30)
   }
-  thumbnails.set(id, canvas);
-  return canvas;
+  thumbnails.set(id, canvas)
+  return canvas
 }
 
 // Reuse the shaded thumbnail but return a separate DOM node for each slot.
 export function icon(id) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
-  canvas.setAttribute('aria-label', blocks[id].name);
-  const paint = () => canvas.getContext('2d').drawImage(thumbnails.get(id) || drawIcon(id), 0, 0);
-  if (atlas.complete && atlas.naturalWidth) paint();
-  else atlasReady.then(paint);
-  return canvas;
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  canvas.setAttribute('aria-label', blocks[id].name)
+  const paint = () => canvas.getContext('2d').drawImage(thumbnails.get(id) || drawIcon(id), 0, 0)
+  if (atlas.complete && atlas.naturalWidth) paint()
+  else atlasReady.then(paint)
+  return canvas
 }

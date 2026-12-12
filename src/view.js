@@ -1,20 +1,29 @@
+import { asset } from './files.js'
 import * as T from '../vendor/three.js'
-import {World} from './world.js'
+import { blocks } from './blocks.js'
+import { World } from './world.js'
 
 // The sky is a single draw. Work in rays rather than screen space so the
 // clouds and the square sun stay fixed in the world as the camera turns.
-function skyDome(){
-  const mat=new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,
-    uniforms:{horizon:{value:new T.Color()},sun:{value:new T.Vector3()},light:{value:1},clock:{value:0},clouds:{value:true}},
-    vertexShader:`
+function skyDome() {
+  const mat = new T.ShaderMaterial({
+    side: T.BackSide,
+    depthWrite: false,
+    uniforms: {
+      horizon: { value: new T.Color() },
+      sun: { value: new T.Vector3() },
+      light: { value: 1 },
+      clock: { value: 0 },
+      clouds: { value: true }
+    },
+    vertexShader: `
       varying vec3 ray;
       void main(){
         ray=position;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
         gl_Position.z=gl_Position.w;
       }`,
-    fragmentShader:`
+    fragmentShader: `
       varying vec3 ray;
       uniform vec3 horizon, sun;
       uniform float light, clock;
@@ -57,72 +66,142 @@ function skyDome(){
         #include <colorspace_fragment>
       }`
   })
-  const sky=new T.Mesh(new T.BoxGeometry(2,2,2),mat)
-  sky.frustumCulled=false
-  sky.renderOrder=-10
+  const sky = new T.Mesh(new T.BoxGeometry(2, 2, 2), mat)
+  sky.frustumCulled = false
+  sky.renderOrder = -10
   return sky
 }
 
-export class View{
-  constructor(canvas){
-    this.renderer=new T.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'})
-    this.scene=new T.Scene()
-    this.camera=new T.PerspectiveCamera(70,1,.04,600)
-    this.sky=skyDome()
+export class View {
+  constructor(canvas) {
+    this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'high-performance'
+    })
+    this.scene = new T.Scene()
+    this.camera = new T.PerspectiveCamera(70, 1, 0.04, 600)
+    this.sky = skyDome()
     this.scene.add(this.sky)
-    this.scene.fog=new T.Fog(0xbee9ff,45,95)
-    this.atlas=new T.TextureLoader().load('./assets/atlas.png')
-    this.atlas.colorSpace=T.SRGBColorSpace
-    this.atlas.magFilter=T.NearestFilter
-    this.atlas.minFilter=T.NearestMipmapLinearFilter
-    this.atlas.generateMipmaps=true
-    const box=new T.BoxGeometry(1.005,1.005,1.005)
-    this.target=new T.LineSegments(new T.EdgesGeometry(box),new T.LineBasicMaterial({color:0x151619}))
+    this.scene.fog = new T.Fog(0xbee9ff, 45, 95)
+    this.atlas = new T.TextureLoader().load(asset('atlas.png'))
+    this.atlas.colorSpace = T.SRGBColorSpace
+    this.atlas.magFilter = T.NearestFilter
+    this.atlas.minFilter = T.NearestMipmapLinearFilter
+    this.atlas.generateMipmaps = true
+    const box = new T.BoxGeometry(1.005, 1.005, 1.005)
+    this.target = new T.LineSegments(
+      new T.EdgesGeometry(box),
+      new T.LineBasicMaterial({ color: 0x151619 })
+    )
     this.scene.add(this.target)
-    this.target.visible=false
+    this.target.visible = false
+    this.chips = new T.InstancedMesh(
+      new T.BoxGeometry(1, 1, 1),
+      new T.MeshBasicMaterial({ map: this.atlas, alphaTest: 0.1 }),
+      18
+    )
+    this.chips.frustumCulled = false
+    this.chips.visible = false
+    this.scene.add(this.chips)
+    this.particle = new T.Object3D()
     box.dispose()
   }
-  load(record,onError){
-    this.world?.dispose()
-    this.target.visible=false
-    return this.world=new World(this.scene,this.atlas,record,onError)
+  scatter(hit, clock) {
+    const { x, y, z, id } = hit
+    const tile = blocks[id].side
+    const uv = this.chips.geometry.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(
+        i,
+        ((tile % 16) + 0.25 + (i % 2) * 0.5) / 16,
+        (15 - (tile >> 4) + 0.25 + ((i >> 1) % 2) * 0.5) / 16
+      )
+    }
+    uv.needsUpdate = true
+    this.debris = Array.from({ length: this.chips.count }, () => ({
+      x: x + 0.15 + Math.random() * 0.7,
+      y: y + 0.2 + Math.random() * 0.7,
+      z: z + 0.15 + Math.random() * 0.7,
+      vx: Math.random() * 3 - 1.5,
+      vy: 1 + Math.random() * 3,
+      vz: Math.random() * 3 - 1.5
+    }))
+    this.burst = clock
+    this.chips.visible = true
   }
-  resize(scale,fov){
-    const ratio=Math.min(devicePixelRatio,1.6,Math.sqrt(3000000/(innerWidth*innerHeight)))*scale
+  animateChips(clock) {
+    if (!this.chips.visible) return
+    const t = clock - this.burst
+    if (t > 0.42) {
+      this.chips.visible = false
+      return
+    }
+    const o = this.particle
+    this.debris.forEach((v, i) => {
+      o.position.set(v.x + t * v.vx, v.y + t * (v.vy - 10 * t), v.z + t * v.vz)
+      o.rotation.set(t * 8, i + t * 9, t * 5)
+      o.scale.setScalar((0.42 - t) * 0.32)
+      o.updateMatrix()
+      this.chips.setMatrixAt(i, o.matrix)
+    })
+    this.chips.instanceMatrix.needsUpdate = true
+  }
+  load(record, onError) {
+    this.chips.visible = false
+    this.world?.dispose()
+    this.target.visible = false
+    return (this.world = new World(this.scene, this.atlas, record, onError))
+  }
+  resize(scale, fov) {
+    const ratio =
+      Math.min(devicePixelRatio, 1.6, Math.sqrt(3000000 / (innerWidth * innerHeight))) * scale
     this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(innerWidth,innerHeight,false)
-    this.camera.fov=fov
-    this.camera.aspect=innerWidth/innerHeight
+    this.renderer.setSize(innerWidth, innerHeight, false)
+    this.camera.fov = fov
+    this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
   }
-  draw(player,hit,time,clock,radius,clouds){
-    const {camera,scene,sky,renderer,world,target}=this
-    camera.position.set(player.x,player.eyeY,player.z)
-    camera.rotation.set(player.pitch,player.yaw,0,'YXZ')
-    if(hit)target.position.set(hit.x+.5,hit.y+.5,hit.z+.5)
-    target.visible=!!hit
+  draw(player, hit, time, clock, radius, clouds) {
+    const { camera, scene, sky, renderer, world, target } = this
+    camera.position.set(player.x, player.eyeY, player.z)
+    camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
+    if (hit) target.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5)
+    target.visible = !!hit
     sky.position.copy(camera.position)
-    const uniforms=sky.material.uniforms
-    const angle=time*2*Math.PI
-    const sun=uniforms.sun.value.set(-Math.cos(angle)*.83,Math.sin(angle),-.89).normalize()
-    const daylight=T.MathUtils.smoothstep(sun.y,-.24,.32)
-    const dusk=1-T.MathUtils.smoothstep(Math.abs(sun.y),0,.29)
-    uniforms.light.value=daylight
-    uniforms.clock.value=clock
-    uniforms.clouds.value=clouds
-    const fog=scene.fog
-    fog.color.setRGB(.026+.53*daylight+.44*dusk,.043+.77*daylight-.13*dusk,.139+.86*daylight-.32*dusk)
+    const uniforms = sky.material.uniforms
+    const angle = time * 2 * Math.PI
+    const sun = uniforms.sun.value.set(-Math.cos(angle) * 0.83, Math.sin(angle), -0.89).normalize()
+    const daylight = T.MathUtils.smoothstep(sun.y, -0.24, 0.32)
+    const dusk = 1 - T.MathUtils.smoothstep(Math.abs(sun.y), 0, 0.29)
+    uniforms.light.value = daylight
+    uniforms.clock.value = clock
+    uniforms.clouds.value = clouds
+    const fog = scene.fog
+    fog.color.setRGB(
+      0.026 + 0.53 * daylight + 0.44 * dusk,
+      0.043 + 0.77 * daylight - 0.13 * dusk,
+      0.139 + 0.86 * daylight - 0.32 * dusk
+    )
     uniforms.horizon.value.copy(fog.color)
-    fog.near=radius*4.8
-    fog.far=radius*16
-    sky.visible=!player.underwater
-    if(player.underwater){
-      fog.near=.1;fog.far=16;fog.color.setHex(0x2257a1).multiplyScalar(.4+.6*daylight)
+    fog.near = radius * 4.8
+    fog.far = radius * 16
+    sky.visible = !player.underwater
+    if (player.underwater) {
+      fog.near = 0.1
+      fog.far = 16
+      fog.color.setHex(0x2257a1).multiplyScalar(0.4 + 0.6 * daylight)
     }
     renderer.setClearColor(fog.color)
-    world.solid.color.setRGB(.18+.9*daylight+.25*dusk,.23+.84*daylight,.42+.61*daylight-.12*dusk)
+    world.solid.color.setRGB(
+      0.18 + 0.9 * daylight + 0.25 * dusk,
+      0.23 + 0.84 * daylight,
+      0.42 + 0.61 * daylight - 0.12 * dusk
+    )
     world.water.color.copy(world.solid.color)
-    renderer.render(scene,camera)
+    world.waterFrame.value = Math.floor(clock * 10) % 32
+    this.animateChips(clock)
+    renderer.render(scene, camera)
     return daylight
   }
 }

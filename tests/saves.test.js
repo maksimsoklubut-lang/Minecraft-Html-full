@@ -23,7 +23,10 @@ test('import preserves removed blocks, negative chunks and unvisited worlds', ()
 
 test('import strips unknown fields and does not share mutable data', () => {
   const imported = validateWorld({
-    ...world, name: ' Birch Grove ', extra: true, player: { ...world.player, extra: true }
+    ...world,
+    name: ' Birch Grove ',
+    extra: true,
+    player: { ...world.player, extra: true }
   })
   assert.deepEqual(imported, world)
   assert.notEqual(imported.player, world.player)
@@ -33,17 +36,31 @@ test('import strips unknown fields and does not share mutable data', () => {
 
 test('invalid player, metadata and inventory values are refused', () => {
   const bad = [
-    { name: ' ' }, { updated: 'today' }, { seed: 2147483648 }, { seed: 1.1 },
-    { slot: 9 }, { player: { ...world.player, x: Infinity } }, { flat: 1 },
-    { time: 1.01 }, { hotbar: [] }, { hotbar: Array(9).fill(0) }
+    { name: ' ' },
+    { updated: 'today' },
+    { seed: 2147483648 },
+    { seed: 1.1 },
+    { slot: 9 },
+    { player: { ...world.player, x: Infinity } },
+    { flat: 1 },
+    { time: 1.01 },
+    { hotbar: [] },
+    { hotbar: Array(9).fill(0) }
   ]
   for (const change of bad) assert.throws(() => validateWorld({ ...world, ...change }), /Invalid world/)
 })
 
 test('invalid chunks cannot inject object keys or write outside a chunk', () => {
   for (const edits of [
-    null, [], { '2,0': [] }, { '2,0': { 65536: 1 } }, { '2,0': { 5: 61 } },
-    { '1.5,0': {} }, { '02,0': {} }, JSON.parse('{"__proto__":{}}'),
+    null,
+    [],
+    { '2,0': [] },
+    { '2,0': { 65536: 1 } },
+    { '2,0': { 5: 61 } },
+    { '1.5,0': {} },
+    { '02,0': {} },
+    JSON.parse('{"__proto__":{}}'),
     JSON.parse('{"1,2":{"__proto__":0}}')
-  ]) assert.throws(() => validateWorld({ ...world, edits }), /Invalid world/)
+  ])
+    assert.throws(() => validateWorld({ ...world, edits }), /Invalid world/)
 })

@@ -35,9 +35,9 @@ SOUNDS = {
 }
 
 
-def texture(source, folder, name):
+def texture(source, folder, name, frame=0):
     data = source.read(folder + name + '.png')
-    tile = Image.open(io.BytesIO(data)).convert('RGBA').crop((0, 0, 16, 16))
+    tile = Image.open(io.BytesIO(data)).convert('RGBA').crop((0, frame*16, 16, (frame+1)*16))
     if name in TINTS:
         # Match the luminance of the grayscale source around its midtone.
         color = TINTS[name]
@@ -70,6 +70,10 @@ def make_atlas(source, tiles):
                 index = block + face * 64
                 tile = texture(source, folder, filename)
                 atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
+    # Reserve the last two rows for water, in the order used by the shader.
+    for frame in range(32):
+        tile = texture(source, folder, 'water_still', frame)
+        atlas.paste(tile, (frame % 16 * 16, 224 + frame // 16 * 16))
     atlas.save(ASSETS / 'atlas.png', optimize=True)
 
 

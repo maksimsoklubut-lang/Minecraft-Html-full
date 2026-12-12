@@ -7,14 +7,18 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
-#touch.touch-on { display: block }
+#touch.touch-on {
+  display: block;
+}
 #touch [data-action] {
   pointer-events: auto;
   touch-action: none;
   box-sizing: border-box;
   background: #191c24a8;
   border: 3px solid #201c20;
-  box-shadow: inset 0 3px #ffffff42, inset 0 -3px #0004;
+  box-shadow:
+    inset 0 3px #ffffff42,
+    inset 0 -3px #0004;
   color: #fff;
   border-radius: 0;
   -webkit-tap-highlight-color: transparent;
@@ -28,12 +32,15 @@
   height: var(--control-h);
   padding: 0;
   font-size: clamp(16px, 4vmin, 21px);
-  line-height: .95;
+  line-height: 0.95;
   text-shadow: 1px 2px #19171a;
 }
-#touch button.pressed, #touch button:active {
+#touch button.pressed,
+#touch button:active {
   background: #5a8226df;
-  box-shadow: inset 0 3px #0005, inset 0 -3px #fff3;
+  box-shadow:
+    inset 0 3px #0005,
+    inset 0 -3px #fff3;
 }
 #touch svg {
   display: block;
@@ -42,7 +49,8 @@
   filter: drop-shadow(1px 2px #19171a);
   shape-rendering: crispEdges;
 }
-#touch .touch-tools, #touch .touch-actions {
+#touch .touch-tools,
+#touch .touch-actions {
   position: absolute;
   display: grid;
   gap: 6px;
@@ -52,7 +60,10 @@
   right: calc(69px + env(safe-area-inset-right));
   grid-template-columns: 52px 83px;
 }
-#touch .touch-tools button { height: 46px; font-size: 16px }
+#touch .touch-tools button {
+  height: 46px;
+  font-size: 16px;
+}
 #touch .touch-actions {
   bottom: var(--deck);
   right: calc(var(--edge) + env(safe-area-inset-right));
@@ -69,25 +80,38 @@
   position: absolute;
   inset: 32%;
   border: 3px solid #201c20;
-  box-shadow: inset 0 3px #ffffff70, inset 0 -3px #0005;
+  box-shadow:
+    inset 0 3px #ffffff70,
+    inset 0 -3px #0005;
   background: #cbc9bbcc;
 }
-#touch .touch-stick.pressed b { background: #b6dc6b }
+#touch .touch-stick.pressed b {
+  background: #b6dc6b;
+}
 #touch .touch-stick i {
   position: absolute;
   inset: 0;
   transform: rotate(var(--turn, 0deg));
 }
 #touch .touch-stick i::before {
-  content: "";
+  content: '';
   position: absolute;
   left: calc(50% - 3px);
   top: 8%;
   width: 6px;
   height: 4px;
   background: #fff;
-  box-shadow: -4px 4px white, 4px 4px white, 0 4px white;
+  box-shadow:
+    -4px 4px white,
+    4px 4px white,
+    0 4px white;
 }
-#touch .touch-stick i:nth-child(2) { --turn: 90deg }
-#touch .touch-stick i:nth-child(3) { --turn: 180deg }
-#touch .touch-stick i:nth-child(4) { --turn: 270deg }
+#touch .touch-stick i:nth-child(2) {
+  --turn: 90deg;
+}
+#touch .touch-stick i:nth-child(3) {
+  --turn: 180deg;
+}
+#touch .touch-stick i:nth-child(4) {
+  --turn: 270deg;
+}

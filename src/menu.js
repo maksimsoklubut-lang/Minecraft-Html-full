@@ -1,219 +1,364 @@
-import {listWorlds,loadWorld,saveWorld,deleteWorld,validateWorld} from './saves.js'
-import {blocks,icon} from './blocks.js'
-import {glyph} from './icons.js'
-import {play,setVolume} from './audio.js'
+import { listWorlds, loadWorld, saveWorld, deleteWorld, validateWorld } from './saves.js'
+import { blocks, icon } from './blocks.js'
+import { glyph } from './icons.js'
+import { play, setVolume } from './audio.js'
 
-export const $=id=>document.getElementById(id)
-const panel=$('panel')
+export const $ = (id) => document.getElementById(id)
+const panel = $('panel')
 let back, timer
-export function notify(message){
+export function notify(message) {
   clearTimeout(timer)
-  $('notice').textContent=message
-  $('notice').hidden=false
-  timer=setTimeout(()=>$('notice').hidden=true,3000)
+  $('notice').textContent = message
+  $('notice').hidden = false
+  timer = setTimeout(() => ($('notice').hidden = true), 3000)
 }
-export function close(){
-  $('overlay').hidden=true
-  $('home').inert=false
-  back=null
+export function close() {
+  $('overlay').hidden = true
+  $('home').inert = false
+  back = null
   panel.replaceChildren()
 }
-export function modal(title,html,goBack,wide=false){
-  $('home').inert=true
-  $('overlay').hidden=false
-  panel.className=wide?'wide':''
-  panel.innerHTML='<h2 id="heading"></h2>'+html
-  $('heading').textContent=title
-  panel.scrollTop=0
-  back=goBack
-  if($('back'))$('back').onclick=goBack
+export function modal(title, html, goBack, wide = false) {
+  $('home').inert = true
+  $('overlay').hidden = false
+  panel.className = wide ? 'wide' : ''
+  panel.innerHTML = '<h2 id="heading"></h2>' + html
+  $('heading').textContent = title
+  panel.scrollTop = 0
+  back = goBack
+  if ($('back')) $('back').onclick = goBack
 }
-export function escapeMenu(){back?.()}
-const returnButton='<button class="btn" id="back">Back</button>'
-const uid=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),x=>x.toString(16).padStart(8,'0')).join('')
-function makeWorld(name='Mossvale',seed=12345,flat=false){
-  return {id:uid(),name,seed,flat,updated:Date.now(),player:null,time:.09,hotbar:[1,3,4,9,8,10,5,11,23],slot:0,edits:{}}
+export function escapeMenu() {
+  back?.()
 }
-function seedNumber(value){
-  if(!value)return crypto.getRandomValues(new Int32Array(1))[0]
-  if(/^[-+]?\d+$/.test(value))return Number(BigInt(value)&0xffffffffn)|0
-  let hash=0
-  for(const letter of value)hash=(Math.imul(31,hash)+letter.codePointAt(0))|0
+const returnButton = '<button class="btn" id="back">Back</button>'
+const uid = () =>
+  Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(16).padStart(8, '0')).join('')
+function makeWorld(name = 'Mossvale', seed = 12345, flat = false) {
+  return {
+    id: uid(),
+    name,
+    seed,
+    flat,
+    updated: Date.now(),
+    player: null,
+    time: 0.09,
+    hotbar: [1, 3, 4, 9, 8, 10, 5, 11, 23],
+    slot: 0,
+    edits: {}
+  }
+}
+function seedNumber(value) {
+  if (!value) return crypto.getRandomValues(new Int32Array(1))[0]
+  if (/^[-+]?\d+$/.test(value)) return Number(BigInt(value) & 0xffffffffn) | 0
+  let hash = 0
+  for (const letter of value) hash = (Math.imul(31, hash) + letter.codePointAt(0)) | 0
   return hash
 }
-export const settings={distance:matchMedia('(pointer:coarse)').matches?4:6,scale:100,auto:true,fov:72,sensitivity:100,volume:65,clouds:true,animals:true,dayCycle:true}
-try{Object.assign(settings,JSON.parse(localStorage.getItem('mossvale.settings')))}catch{}
-function apply(){
-  setVolume(settings.volume/100)
-  $('sound').innerHTML=glyph(settings.volume?'sound':'mute')
-  $('sound').setAttribute('aria-pressed',String(!!settings.volume))
-  try{localStorage.setItem('mossvale.settings',JSON.stringify(settings))}catch{}
+export const settings = {
+  distance: matchMedia('(pointer:coarse)').matches ? 4 : 6,
+  scale: 100,
+  auto: true,
+  fov: 72,
+  sensitivity: 100,
+  volume: 65,
+  clouds: true,
+  animals: true,
+  dayCycle: true
 }
-export function options(done){
-  const sliders=[
-    ['distance','Chunk radius',2,9,1,''],
-    ['scale','Resolution',50,100,5,'%'],
-    ['fov','Field of view',50,100,1,'°'],
-    ['sensitivity','Sensitivity',25,200,5,'%'],
-    ['volume','Sound',0,100,5,'%']
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem('mossvale.settings')))
+} catch {}
+function apply() {
+  setVolume(settings.volume / 100)
+  $('sound').innerHTML = glyph(settings.volume ? 'sound' : 'mute')
+  $('sound').setAttribute('aria-pressed', String(!!settings.volume))
+  try {
+    localStorage.setItem('mossvale.settings', JSON.stringify(settings))
+  } catch {}
+}
+export function options(done) {
+  const sliders = [
+    ['distance', 'Chunk radius', 2, 9, 1, ''],
+    ['scale', 'Resolution', 50, 100, 5, '%'],
+    ['fov', 'Field of view', 50, 100, 1, '°'],
+    ['sensitivity', 'Sensitivity', 25, 200, 5, '%'],
+    ['volume', 'Sound', 0, 100, 5, '%']
   ]
-  const toggles=[['auto','Adaptive resolution'],['clouds','Clouds'],['animals','Wildlife'],['dayCycle','Daylight cycle']]
-  modal('Settings',sliders.map(([id,label,min,max,step,suffix])=>
-    `<label><span>${label} <small id="value-${id}">${settings[id]}${suffix}</small></span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${settings[id]}"></label>`
-  ).join('')+toggles.map(([id,label])=>`<label>${label}<input type="checkbox" id="${id}" ${settings[id]?'checked':''}></label>`).join('')+
-  '<button class="btn green" id="back">Done</button>',done)
-  for(const [id,,,,,suffix] of sliders){
-    $(id).oninput=()=>{
-      settings[id]=+$(id).value
-      $('value-'+id).textContent=settings[id]+suffix
+  const toggles = [
+    ['auto', 'Adaptive resolution'],
+    ['clouds', 'Clouds'],
+    ['animals', 'Wildlife'],
+    ['dayCycle', 'Daylight cycle']
+  ]
+  modal(
+    'Settings',
+    sliders
+      .map(
+        ([id, label, min, max, step, suffix]) =>
+          `<label><span>${label} <small id="value-${id}">${settings[id]}${suffix}</small></span><input id="${id}" type="range" min="${min}" max="${max}" step="${step}" value="${settings[id]}"></label>`
+      )
+      .join('') +
+      toggles
+        .map(
+          ([id, label]) =>
+            `<label>${label}<input type="checkbox" id="${id}" ${settings[id] ? 'checked' : ''}></label>`
+        )
+        .join('') +
+      '<button class="btn green" id="back">Done</button>',
+    done
+  )
+  for (const [id, , , , , suffix] of sliders) {
+    $(id).oninput = () => {
+      settings[id] = +$(id).value
+      $('value-' + id).textContent = settings[id] + suffix
       apply()
     }
   }
-  for(const [id] of toggles)$(id).onchange=()=>{
-    settings[id]=$(id).checked
-    apply()
-  }
+  for (const [id] of toggles)
+    $(id).onchange = () => {
+      settings[id] = $(id).checked
+      apply()
+    }
 }
-export function controls(done){
-  const pairs=[['W A S D','Move'],['Mouse / drag','Look around'],['Left / right click','Break / place'],['Middle click','Copy block'],['1–9 / wheel','Select slot'],['E','Inventory'],['Space','Jump / ascend'],['Shift','Sneak / descend'],['Ctrl','Sprint'],['F / double Space','Toggle flight'],['F3','Performance'],['Esc','Pause / back']]
-  modal('How to Play','<p>Build freely in Creative mode. Aim the crosshair at a block within six blocks of you.</p><div class="keylist">'+pairs.flat().map(text=>'<span>'+text+'</span>').join('')+'</div><p>On touchscreens, drag to look and use the stick to move. Hold Break or Place to repeat. Tap Fly to fly, then use Jump and Down.</p>'+returnButton,done)
+export function controls(done) {
+  const pairs = [
+    ['W A S D', 'Move'],
+    ['Mouse / drag', 'Look around'],
+    ['Left / right click', 'Break / place'],
+    ['Middle click', 'Copy block'],
+    ['1–9 / wheel', 'Select slot'],
+    ['E', 'Inventory'],
+    ['Space', 'Jump / ascend'],
+    ['Shift', 'Sneak / descend'],
+    ['Ctrl', 'Sprint'],
+    ['F / double Space', 'Toggle flight'],
+    ['F3', 'Performance'],
+    ['Esc', 'Pause / back']
+  ]
+  modal(
+    'How to Play',
+    '<p>Build freely in Creative mode. Aim the crosshair at a block within six blocks of you.</p><div class="keylist">' +
+      pairs
+        .flat()
+        .map((text) => '<span>' + text + '</span>')
+        .join('') +
+      '</div><p>On touchscreens, drag to look and use the stick to move. Hold Break or Place to repeat. Tap Fly to fly, then use Jump and Down.</p>' +
+      returnButton,
+    done
+  )
 }
-function download(record){
-  const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([JSON.stringify(record)],{type:'application/json'}))
-  a.download=record.name+'.mossvale.json'
+function download(record) {
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(record)], { type: 'application/json' }))
+  a.download = record.name + '.mossvale.json'
   a.click()
-  setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
 }
-export function bindMenu(start){
-  document.querySelectorAll('[data-icon]').forEach(button=>button.insertAdjacentHTML('afterbegin',glyph(button.dataset.icon)))
-  document.addEventListener('click',e=>{if(e.target.closest('button'))play('click')},true)
+export function bindMenu(start) {
+  document
+    .querySelectorAll('[data-icon]')
+    .forEach((button) => button.insertAdjacentHTML('afterbegin', glyph(button.dataset.icon)))
+  document.addEventListener(
+    'click',
+    (e) => {
+      if (e.target.closest('button')) play('click')
+    },
+    true
+  )
   apply()
-  $('sound').onclick=()=>{
-    settings.volume=settings.volume?0:65
+  $('sound').onclick = () => {
+    settings.volume = settings.volume ? 0 : 65
     apply()
   }
-  $('full').hidden=!document.fullscreenEnabled
-  $('full').onclick=async()=>{
-    try{if(document.fullscreenElement)await document.exitFullscreen()
-    else await document.documentElement.requestFullscreen()}catch{notify('Fullscreen unavailable')}
+  $('full').hidden = !document.fullscreenEnabled
+  $('full').onclick = async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await document.documentElement.requestFullscreen()
+    } catch {
+      notify('Fullscreen unavailable')
+    }
   }
-  $('help').onclick=()=>controls(close)
-  $('settings').onclick=()=>options(close)
-  $('play').onclick=async()=>{
-    try{
-      const latest=(await listWorlds())[0]
-      start(latest?await loadWorld(latest.id):makeWorld())
-    }catch{notify('Storage unavailable. This world is temporary.');start(makeWorld())}
+  $('help').onclick = () => controls(close)
+  $('settings').onclick = () => options(close)
+  $('play').onclick = async () => {
+    try {
+      const latest = (await listWorlds())[0]
+      start(latest ? await loadWorld(latest.id) : makeWorld())
+    } catch {
+      notify('Storage unavailable. This world is temporary.')
+      start(makeWorld())
+    }
   }
-  function create(){
-    modal('New World',`<input id="name" maxlength="60" aria-label="World name" value="New World">
+  function create() {
+    modal(
+      'New World',
+      `<input id="name" maxlength="60" aria-label="World name" value="New World">
       <input id="seed" placeholder="Seed (leave blank for random)" aria-label="Seed" maxlength="64">
       <label>Terrain<select id="type"><option>Natural</option><option>Superflat</option></select></label>
       <p>Creative mode · Unlimited blocks</p>
-      <button class="btn green" id="create">Create &amp; Play</button>${returnButton}`,worlds)
-    $('create').onclick=()=>start(makeWorld($('name').value.trim()||'New World',seedNumber($('seed').value.trim()),$('type').selectedIndex===1))
+      <button class="btn green" id="create">Create &amp; Play</button>${returnButton}`,
+      worlds
+    )
+    $('create').onclick = () =>
+      start(
+        makeWorld(
+          $('name').value.trim() || 'New World',
+          seedNumber($('seed').value.trim()),
+          $('type').selectedIndex === 1
+        )
+      )
   }
-  function manage(w){
-    modal(w.name,`<p>Seed ${w.seed} · ${w.flat?'Superflat':'Natural'} · Creative</p>
+  function manage(w) {
+    modal(
+      w.name,
+      `<p>Seed ${w.seed} · ${w.flat ? 'Superflat' : 'Natural'} · Creative</p>
       <button class="btn green" id="open">Play World</button>
       <button class="btn" id="rename">Rename</button>
       <button class="btn" id="export">Export</button>
-      <button class="btn danger" id="delete">Delete</button>${returnButton}`,worlds)
-    $('open').onclick=()=>start(w)
-    $('export').onclick=()=>download(w)
-    $('rename').onclick=()=>{
-      modal('Rename World','<input id="name" aria-label="World name" maxlength="128"><button class="btn green" id="renameSave">Save</button>'+returnButton,()=>manage(w))
-      $('name').value=w.name
-      $('renameSave').onclick=async()=>{
-        const name=$('name').value.trim()
-        if(!name)return notify('Enter a world name')
-        try{await saveWorld({...w,name});worlds()}catch{notify('Could not rename this world')}
+      <button class="btn danger" id="delete">Delete</button>${returnButton}`,
+      worlds
+    )
+    $('open').onclick = () => start(w)
+    $('export').onclick = () => download(w)
+    $('rename').onclick = () => {
+      modal(
+        'Rename World',
+        '<input id="name" aria-label="World name" maxlength="128"><button class="btn green" id="renameSave">Save</button>' +
+          returnButton,
+        () => manage(w)
+      )
+      $('name').value = w.name
+      $('renameSave').onclick = async () => {
+        const name = $('name').value.trim()
+        if (!name) return notify('Enter a world name')
+        try {
+          await saveWorld({ ...w, name })
+          worlds()
+        } catch {
+          notify('Could not rename this world')
+        }
       }
     }
-    $('delete').onclick=()=>{
-      modal('Delete this world?','<p id="warning"></p><button class="btn danger" id="erase">Delete Forever</button>'+returnButton,()=>manage(w))
-      $('warning').textContent=w.name+' will be permanently deleted from this browser.'
-      $('erase').onclick=async()=>{
-        try{await deleteWorld(w.id);worlds()}catch{notify('Could not delete this world')}
+    $('delete').onclick = () => {
+      modal(
+        'Delete this world?',
+        '<p id="warning"></p><button class="btn danger" id="erase">Delete Forever</button>' +
+          returnButton,
+        () => manage(w)
+      )
+      $('warning').textContent = w.name + ' will be permanently deleted from this browser.'
+      $('erase').onclick = async () => {
+        try {
+          await deleteWorld(w.id)
+          worlds()
+        } catch {
+          notify('Could not delete this world')
+        }
       }
     }
   }
-  async function worlds(){
-    modal('My Worlds',`<div class="row"><button id="new" class="btn green">New World</button><button id="import" class="btn">Import</button></div>
+  async function worlds() {
+    modal(
+      'My Worlds',
+      `<div class="row"><button id="new" class="btn green">New World</button><button id="import" class="btn">Import</button></div>
       <input id="file" type="file" accept=".json" hidden><div id="worldList"></div>
-      <p>Worlds are saved in this browser.</p>${returnButton}`,close)
-    $('new').onclick=create
-    $('import').onclick=()=>$('file').click()
-    $('file').onchange=async e=>{
-      try{
-        const file=e.target.files[0]
-        if(!file)return
-        if(file.size>32*1024*1024)return notify('Save exceeds 32 MB')
-        const record=validateWorld(JSON.parse(await file.text()))
-        record.id=uid()
+      <p>Worlds are saved in this browser.</p>${returnButton}`,
+      close
+    )
+    $('new').onclick = create
+    $('import').onclick = () => $('file').click()
+    $('file').onchange = async (e) => {
+      try {
+        const file = e.target.files[0]
+        if (!file) return
+        if (file.size > 32 * 1024 * 1024) return notify('Save exceeds 32 MB')
+        const record = validateWorld(JSON.parse(await file.text()))
+        record.id = uid()
         await saveWorld(record)
         worlds()
-      }catch{notify('Could not import this save file')}
+      } catch {
+        notify('Could not import this save file')
+      }
     }
-    const list=$('worldList')
-    try{
-      const rows=await listWorlds()
-      if(!rows.length)list.innerHTML='<p>No worlds yet. Choose Play on the title screen to explore Mossvale, or create your own world.</p>'
-      for(const row of rows){
-        const button=document.createElement('button')
-        button.className='entry'
-        const text=document.createElement('span')
-        text.textContent=row.name
-        const info=document.createElement('small')
-        info.textContent=(row.flat?'Superflat':'Natural')+' · '+new Date(row.updated).toLocaleDateString('en')
+    const list = $('worldList')
+    try {
+      const rows = await listWorlds()
+      if (!rows.length)
+        list.innerHTML =
+          '<p>No worlds yet. Choose Play on the title screen to explore Mossvale, or create your own world.</p>'
+      for (const row of rows) {
+        const button = document.createElement('button')
+        button.className = 'entry'
+        const text = document.createElement('span')
+        text.textContent = row.name
+        const info = document.createElement('small')
+        info.textContent =
+          (row.flat ? 'Superflat' : 'Natural') + ' · ' + new Date(row.updated).toLocaleDateString('en')
         text.append(info)
-        button.append(icon(row.flat?9:1),text,'›')
-        button.onclick=async()=>{
-          try{manage(await loadWorld(row.id))}catch{notify('Could not open this save')}
+        button.append(icon(row.flat ? 9 : 1), text, '›')
+        button.onclick = async () => {
+          try {
+            manage(await loadWorld(row.id))
+          } catch {
+            notify('Could not open this save')
+          }
         }
         list.append(button)
       }
-    }catch{notify('Storage unavailable')}
+    } catch {
+      notify('Storage unavailable')
+    }
   }
-  $('worlds').onclick=worlds
+  $('worlds').onclick = worlds
 }
-export function slots(container,w,select){
+export function slots(container, w, select) {
   container.replaceChildren()
-  w.hotbar.forEach((id,index)=>{
-    const b=document.createElement('button')
-    b.title=blocks[id].name
-    b.classList.toggle('selected',w.slot===index)
+  w.hotbar.forEach((id, index) => {
+    const b = document.createElement('button')
+    b.title = blocks[id].name
+    b.classList.toggle('selected', w.slot === index)
     b.append(icon(id))
-    b.onclick=()=>select(index)
+    b.onclick = () => select(index)
     container.append(b)
   })
 }
-export function inventory(w,done){
-  modal('Inventory',`<input type="search" placeholder="Search blocks" id="search" aria-label="Search blocks">
+export function inventory(w, done) {
+  modal(
+    'Inventory',
+    `<input type="search" placeholder="Search blocks" id="search" aria-label="Search blocks">
     <div class="palette" id="palette"></div><p id="selection"></p>
-    <div id="belt" class="slots"></div><button class="btn green" id="back">Done</button>`,done,true)
-  function belt(){
-    slots($('belt'),w,i=>{w.slot=i;belt()})
-    $('selection').textContent='Slot '+(w.slot+1)+' · '+blocks[w.hotbar[w.slot]].name+' — choose a block'
+    <div id="belt" class="slots"></div><button class="btn green" id="back">Done</button>`,
+    done,
+    true
+  )
+  function belt() {
+    slots($('belt'), w, (i) => {
+      w.slot = i
+      belt()
+    })
+    $('selection').textContent =
+      'Slot ' + (w.slot + 1) + ' · ' + blocks[w.hotbar[w.slot]].name + ' — choose a block'
   }
-  function filter(){
-    const grid=$('palette')
+  function filter() {
+    const grid = $('palette')
     grid.replaceChildren()
-    const term=$('search').value.toLowerCase().trim()
-    blocks.forEach(({name},id)=>{
-      if(!id||!name.toLowerCase().includes(term))return
-      const b=document.createElement('button')
+    const term = $('search').value.toLowerCase().trim()
+    blocks.forEach(({ name }, id) => {
+      if (!id || !name.toLowerCase().includes(term)) return
+      const b = document.createElement('button')
       b.append(icon(id))
-      b.title=name
-      b.onclick=()=>{
-        w.hotbar[w.slot]=id
+      b.title = name
+      b.onclick = () => {
+        w.hotbar[w.slot] = id
         belt()
       }
       grid.append(b)
     })
-    if(!grid.childElementCount)grid.innerHTML='<p style="grid-column:1/-1">No blocks found</p>'
+    if (!grid.childElementCount) grid.innerHTML = '<p style="grid-column:1/-1">No blocks found</p>'
   }
-  $('search').oninput=filter
-  belt();filter()
+  $('search').oninput = filter
+  belt()
+  filter()
 }

@@ -13,14 +13,16 @@ function openDatabase() {
       request.onerror = () => reject(request.error)
       request.onsuccess = () => {
         const db = request.result
-        db.onclose = () => { connection = undefined }
+        db.onclose = () => {
+          connection = undefined
+        }
         db.onversionchange = () => {
           db.close()
           connection = undefined
         }
         resolve(db)
       }
-    }).catch(error => {
+    }).catch((error) => {
       connection = undefined
       throw error
     })
@@ -44,19 +46,19 @@ async function transaction(stores, mode, run) {
 }
 
 export async function listWorlds() {
-  const worlds = await transaction('metadata', 'readonly', tx => tx.objectStore('metadata').getAll())
+  const worlds = await transaction('metadata', 'readonly', (tx) => tx.objectStore('metadata').getAll())
   return worlds.sort((a, b) => b.updated - a.updated)
 }
 
 export async function loadWorld(id) {
-  return transaction('worlds', 'readonly', tx => tx.objectStore('worlds').get(id))
+  return transaction('worlds', 'readonly', (tx) => tx.objectStore('worlds').get(id))
 }
 
 export async function saveWorld(record) {
   const updated = Date.now()
   const { id, name, seed, flat } = record
   const saved = { ...record, updated }
-  await transaction(['worlds', 'metadata'], 'readwrite', tx => {
+  await transaction(['worlds', 'metadata'], 'readwrite', (tx) => {
     tx.objectStore('metadata').put({ id, name, seed, flat, updated })
     return tx.objectStore('worlds').put(saved)
   })
@@ -64,7 +66,7 @@ export async function saveWorld(record) {
 }
 
 export async function deleteWorld(id) {
-  await transaction(['worlds', 'metadata'], 'readwrite', tx => {
+  await transaction(['worlds', 'metadata'], 'readwrite', (tx) => {
     tx.objectStore('metadata').delete(id)
     return tx.objectStore('worlds').delete(id)
   })
@@ -110,7 +112,10 @@ export function validateWorld(record) {
     check(plain(record.player), 'player data')
     const { x, y, z, yaw, pitch, flying } = record.player
     // Keep room for collision scans to increment past the player's position.
-    check([x, y, z].every(n => Number.isFinite(n) && Math.abs(n) < 2 ** 31), 'player position')
+    check(
+      [x, y, z].every((n) => Number.isFinite(n) && Math.abs(n) < 2 ** 31),
+      'player position'
+    )
     check(Number.isFinite(yaw) && Number.isFinite(pitch), 'camera angles')
     check(typeof flying === 'boolean', 'flight mode')
     player = { x, y, z, yaw, pitch, flying }
