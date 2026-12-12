@@ -39,7 +39,7 @@ const uid = () =>
 export function modeName(w) {
   return w.mode === 'survival' ? 'Survival' : 'Creative'
 }
-function makeWorld(name = 'Mossvale', seed = 12345, flat = false, mode = 'creative') {
+function makeWorld(name = 'Mossvale', seed = 12345, flat = false, mode = 'creative', time = 0.09) {
   const w = {
     mode,
     id: uid(),
@@ -48,7 +48,7 @@ function makeWorld(name = 'Mossvale', seed = 12345, flat = false, mode = 'creati
     flat,
     updated: Date.now(),
     player: null,
-    time: 0.09,
+    time,
     hotbar: [1, 3, 4, 9, 8, 10, 5, 11, 23],
     slot: 0,
     edits: {}
@@ -72,6 +72,7 @@ export const settings = {
   volume: 65,
   clouds: true,
   animals: true,
+  hostiles: true,
   dayCycle: true
 }
 try {
@@ -98,6 +99,7 @@ export function options(done, title = false) {
     ['auto', 'Adaptive resolution'],
     ['clouds', 'Clouds'],
     ['animals', 'Wildlife'],
+    ['hostiles', 'Night creatures'],
     ['dayCycle', 'Daylight cycle']
   ]
   modal(
@@ -134,7 +136,7 @@ export function controls(done) {
   const pairs = [
     ['W A S D', 'Move'],
     ['Mouse / drag', 'Look around'],
-    ['Left / right click', 'Mine / use or place'],
+    ['Left / right click', 'Mine or attack / use'],
     ['Middle click', 'Pick block'],
     ['1–9 / wheel', 'Select slot'],
     ['E', 'Inventory'],
@@ -147,7 +149,7 @@ export function controls(done) {
   ]
   modal(
     'How to Play',
-    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><div class="keylist">' +
+    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><div class="keylist">' +
       pairs
         .flat()
         .map((text) => '<span>' + text + '</span>')
@@ -209,7 +211,8 @@ export function bindMenu(start) {
       <p id="description"></p>
       <input id="name" maxlength="60" aria-label="World name" value="New World">
       <input id="seed" placeholder="Seed (leave blank for random)" aria-label="Seed" maxlength="64">
-      <label>Terrain<select id="type"><option>Natural</option><option>Superflat</option></select></label>
+      <label class="terrain">Terrain<select id="type"><option>Natural</option><option>Superflat</option></select></label>
+      <label class="start-time">Start time<select id="startTime"><option>Morning</option><option>Night</option></select></label>
       <button class="btn green" id="create">Create &amp; Play</button>${returnButton}`,
       backTo
     )
@@ -221,10 +224,13 @@ export function bindMenu(start) {
         $(m).setAttribute('aria-pressed', String(m === mode))
       }
       $('description').textContent =
-        mode === 'survival'
-          ? 'Gather wood, craft tools and find food. Keep items on death.'
-          : 'Build freely with unlimited blocks and flight.'
+        mode === 'survival' && $('startTime').selectedIndex === 1 && settings.hostiles
+          ? 'Face Dusklings at night. Place Glowstone for protection.'
+          : mode === 'survival'
+            ? 'Gather wood, craft tools and find food. Keep items on death.'
+            : 'Build freely with unlimited blocks and flight.'
     }
+    $('startTime').onchange = () => choose(mode)
     $('survival').onclick = () => choose('survival')
     $('creative').onclick = () => choose('creative')
     $('survival').prepend(icon(65))
@@ -236,7 +242,8 @@ export function bindMenu(start) {
           $('name').value.trim() || 'New World',
           seedNumber($('seed').value.trim()),
           $('type').selectedIndex === 1,
-          mode
+          mode,
+          $('startTime').selectedIndex === 1 ? 0.66 : 0.09
         )
       )
   }

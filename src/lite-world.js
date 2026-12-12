@@ -1,7 +1,16 @@
+import { Lamps } from './lamps.js'
 import { generate } from './terrain.js'
 
 const chunk = (n) => Math.floor(n / 16)
 const local = (x, y, z) => y * 256 + (z & 15) * 16 + (x & 15)
+
+// An upward ray can stop once it clears all loaded terrain and builds.
+// Scan only during generation or when removing the top occupied layer.
+function ceiling(data, from = 255) {
+  let i = (from + 1) * 256 - 1
+  while (i > 0 && !data[i]) i--
+  return i >> 8
+}
 
 // The software renderer reads grid directly, without a string or Map lookup
 // per ray step. Keep its identity stable while recycling chunks on movement.
@@ -10,6 +19,7 @@ export class LiteWorld {
     this.record = record
     this.onError = onError
     this.chunks = new Map()
+    this.lamps = new Lamps()
     this.grid = Array(25).fill(null)
     this.queue = []
   }
@@ -26,13 +36,27 @@ export class LiteWorld {
   set(x, y, z, id) {
     if (y < 0 || y >= 256) return false
     const key = chunk(x) + ',' + chunk(z)
-    const data = this.chunks.get(key)?.data
+    const c = this.chunks.get(key)
+    const data = c?.data
     const i = local(x, y, z)
     if (!data || data[i] === id) return false
     data[i] = id
+    this.lamps.edit(c, i, id)
+    if (id && y > c.ceiling) {
+      c.ceiling = y
+      this.ceiling = Math.max(this.ceiling, y)
+    } else if (!id && y === c.ceiling) {
+      c.ceiling = ceiling(data, y)
+      this.refreshCeiling()
+    }
     const edits = (this.record.edits[key] ??= {})
     edits[i] = id
     return true
+  }
+
+  refreshCeiling() {
+    this.ceiling = 0
+    for (const c of this.chunks.values()) if (c.ready) this.ceiling = Math.max(this.ceiling, c.ceiling)
   }
 
   // Software rays need full column data at any eye height.
@@ -48,7 +72,10 @@ export class LiteWorld {
     this.queue.length = 0
     this.grid.fill(null)
     for (const c of this.chunks.values()) {
-      if (Math.max(Math.abs(c.cx - x), Math.abs(c.cz - z)) > radius) this.chunks.delete(c.key)
+      if (Math.max(Math.abs(c.cx - x), Math.abs(c.cz - z)) > radius) {
+        this.lamps.unload(c)
+        this.chunks.delete(c.key)
+      }
     }
     for (let dz = -radius; dz <= radius; dz++) {
       for (let dx = -radius; dx <= radius; dx++) {
@@ -66,6 +93,7 @@ export class LiteWorld {
         if (!c.ready) this.queue.push(c)
       }
     }
+    this.refreshCeiling()
     this.queue.sort((a, b) => b.dist - a.dist)
     this.pump()
   }
@@ -81,6 +109,9 @@ export class LiteWorld {
         for (const [i, id] of Object.entries(edits[c.key] || {})) data[i] = id
         c.ready = true
         this.grid[c.slot] = c.data = data
+        this.lamps.load(c)
+        c.ceiling = ceiling(data)
+        this.ceiling = Math.max(this.ceiling, c.ceiling)
         if (performance.now() >= end) break
       }
     } catch (error) {
@@ -107,6 +138,7 @@ export class LiteWorld {
     clearTimeout(this.timer)
     this.queue.length = 0
     this.chunks.clear()
+    this.lamps.clear()
     this.grid.fill(null)
   }
 }

@@ -220,5 +220,10 @@ export function setupInput(canvas, callbacks) {
   function setSurvival(enabled) {
     ui.querySelector('[data-action=place]').lastChild.nodeValue = enabled ? 'Use' : 'Place'
   }
-  return { read, reset, lock, setSurvival }
+  const attackButton = ui.querySelector('[data-action=break]')
+  function setAttack(enabled) {
+    attackButton.lastChild.nodeValue = enabled ? 'Attack' : 'Break'
+    attackButton.classList.toggle('attack', enabled)
+  }
+  return { read, reset, lock, setSurvival, setAttack }
 }

@@ -1,30 +1,56 @@
 import { blocks } from './blocks.js'
+import { LIGHT_LIMIT, LIGHT_RADIUS } from './lamps.js'
 
 // A merged quad can span up to 256 blocks. Store atlas cell and repeating
 // local UV in the same attribute. Split them before interpolation so a texel
 // stays crisp even on GPUs with limited fragment precision.
-export function installTiling(material, waterFrame = null) {
+export function installTiling(material, lampUniforms, waterFrame = null) {
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, lampUniforms)
     shader.vertexShader =
-      'varying vec2 tile;\n' +
+      'varying vec2 tile; varying vec3 lampPosition;\n' +
       shader.vertexShader.replace(
         '#include <uv_vertex>',
         `#include <uv_vertex>
+       lampPosition = (modelMatrix * vec4(position, 1.0)).xyz;
        tile = floor(vMapUv / 512.0);
        vMapUv -= tile * 512.0;`
       )
     shader.fragmentShader =
-      'varying vec2 tile;\n' +
-      shader.fragmentShader.replace(
-        '#include <map_fragment>',
-        `vec2 atlasUV = (tile + clamp(fract(vMapUv), 0.001, 0.999)) / 16.0;
+      `varying vec2 tile;
+       varying vec3 lampPosition;
+       uniform vec3 lampCenters[${LIGHT_LIMIT}];
+       uniform int lampCount;
+      ` +
+      shader.fragmentShader
+        .replace(
+          '#include <map_fragment>',
+          `vec2 atlasUV = (tile + clamp(fract(vMapUv), 0.001, 0.999)) / 16.0;
        // Derivatives must be taken before fract() or each repeated tile
        // border gets a blurry line. Level 4 is exactly one texel per tile.
        vec2 dx = dFdx(vMapUv) * 16.0;
        vec2 dy = dFdy(vMapUv) * 16.0;
        float lod = 0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy))));
-       diffuseColor *= textureLod(map, atlasUV, clamp(lod - 0.25, 0.0, 4.0));`
-      )
+       vec4 atlasSample = textureLod(map, atlasUV, clamp(lod - 0.25, 0.0, 4.0));
+       diffuseColor *= atlasSample;`
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+       if (lampCount > 0) {
+         // Evaluate per pixel so merged ground quads can hold pools of light.
+         float range2 = ${LIGHT_RADIUS ** 2}.0;
+         float d2 = range2;
+         for (int i = 0; i < ${LIGHT_LIMIT}; i++) {
+           if (i >= lampCount) break;
+           vec3 offset = lampPosition - lampCenters[i];
+           d2 = min(d2, dot(offset, offset));
+         }
+         float strength = 1.0 - d2 / range2;
+         vec3 glow = vec3(1.48, 0.88, 0.38) * strength * strength;
+         diffuseColor.rgb = max(diffuseColor.rgb, atlasSample.rgb * glow * (0.54 + 0.46 * vColor.rgb));
+       }`
+        )
     if (waterFrame) {
       shader.uniforms.waterFrame = waterFrame
       shader.vertexShader =

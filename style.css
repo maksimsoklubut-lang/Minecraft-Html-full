@@ -906,7 +906,7 @@ nav .extras {
   #panel:has(.modes) h2 {
     grid-column: 1/-1;
   }
-  #panel:has(.modes) #type {
+  #panel:has(.modes) select {
     max-width: 68%;
   }
   #panel:has(.modes) #description {
@@ -920,16 +920,101 @@ nav .extras {
     grid-row: 2;
     grid-column: 2;
   }
-  #panel:has(.modes) label {
+  #panel:has(.modes) .terrain {
     grid-column: 2;
+    grid-row: 4;
+  }
+  #panel:has(.modes) .start-time {
+    grid-column: 1;
     grid-row: 4;
   }
   #panel:has(.modes) #back {
     grid-column: 1;
-    grid-row: 4;
+    grid-row: 5;
   }
   #panel:has(.modes) #create {
     grid-row: 5;
-    grid-column: 1/-1;
+    grid-column: 2;
+  }
+}
+
+#night,
+#enemy {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 2px solid #170f22;
+  background: #21192ce3;
+  box-shadow: inset 0 2px #ffffff18;
+  font-size: 18px;
+  line-height: 1;
+  white-space: nowrap;
+}
+#night {
+  top: calc(78px + env(safe-area-inset-top));
+  left: calc(clamp(6px, 4vw - 7px, 16px) + env(safe-area-inset-left));
+  color: #d5dcff;
+}
+#night svg {
+  width: 14px;
+  height: 14px;
+  shape-rendering: crispEdges;
+}
+#night.alert {
+  color: #ffb878;
+}
+#night.safe {
+  color: #a7f299;
+}
+#night:not([hidden]) ~ #stats {
+  top: 112px;
+}
+#enemy {
+  top: calc(50% - min(30vh, 185px));
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #ffdda0;
+  gap: 3px;
+}
+#enemy span {
+  margin-right: 4px;
+}
+#enemy i {
+  width: 12px;
+  height: 8px;
+  background: #ff7849;
+  box-shadow:
+    inset 0 2px #ffc39b,
+    inset 0 -2px #aa3836;
+}
+#enemy[data-hp='1'] i:nth-child(3),
+#enemy:not([data-hp='3']) i:last-child {
+  background: #55414b;
+  box-shadow: inset 0 2px #322431;
+}
+#touch button.attack {
+  background: #73343cc7;
+  border-color: #ffc184;
+}
+#enemy:not([hidden]) + #cross {
+  background:
+    linear-gradient(#ffce82, #ffce82) center/3px 100% no-repeat,
+    linear-gradient(#ffce82, #ffce82) center/100% 3px no-repeat;
+}
+@media (max-height: 345px) and (orientation: landscape) {
+  #panel:has(.modes) {
+    gap: 5px 12px;
+    padding: 8px 12px;
+  }
+  #panel:has(.modes) .btn {
+    min-height: 39px;
+  }
+  #description {
+    font-size: 18px;
+  }
+  #night {
+    font-size: 16px;
   }
 }

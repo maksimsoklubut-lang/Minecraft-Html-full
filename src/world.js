@@ -2,6 +2,7 @@
 // not each frame. Retain one data-only chunk around the visible radius.
 import * as T from '../vendor/three.js'
 import { runJob } from './jobs.js'
+import { Lamps, LIGHT_LIMIT } from './lamps.js'
 import { installTiling } from './mesh.js'
 
 function geometry({ position, color, uv, index }) {
@@ -27,6 +28,7 @@ export class World {
     this.scene = scene
     this.record = record
     this.chunks = new Map()
+    this.lamps = new Lamps()
     this.queue = []
     this.dirty = new Set()
     // Natural terrain never falls below y=37. Caves end by y=61.
@@ -46,9 +48,13 @@ export class World {
       depthWrite: false
     })
     this.water.forceSinglePass = true
-    installTiling(this.solid)
+    this.lampUniforms = {
+      lampCenters: { value: new Float32Array(LIGHT_LIMIT * 3) },
+      lampCount: { value: 0 }
+    }
+    installTiling(this.solid, this.lampUniforms)
     this.waterFrame = { value: 0 }
-    installTiling(this.water, this.waterFrame)
+    installTiling(this.water, this.lampUniforms, this.waterFrame)
     this.onError = onError
     this.disposed = false
     this.local = typeof Worker !== 'function'
@@ -109,6 +115,7 @@ export class World {
     if (data.type === 'gen') {
       c.data = data.data
       for (const [i, id] of Object.entries(this.record.edits[c.key] || {})) c.data[i] = id
+      this.lamps.load(c)
     } else if (!this.dirty.has(c)) {
       this.removeMeshes(c)
       for (const part of ['solid', 'water']) {
@@ -138,6 +145,7 @@ export class World {
     const i = local(x, y, z)
     if (c.data[i] === id) return false
     c.data[i] = id
+    this.lamps.edit(c, i, id)
     const edits = (this.record.edits[c.key] ??= {})
     edits[i] = id
     if (y < 63 && !this.excavated.has(c.key)) {
@@ -179,6 +187,7 @@ export class World {
     for (const c of this.chunks.values()) {
       if (Math.hypot(c.cx - x, c.cz - z) > radius + 1.6) {
         this.removeMeshes(c)
+        this.lamps.unload(c)
         this.dirty.delete(c)
         this.chunks.delete(c.key)
       }
@@ -285,6 +294,7 @@ export class World {
     clearTimeout(this.sliceTimer)
     this.stopWorkers()
     for (const c of this.chunks.values()) this.removeMeshes(c)
+    this.lamps.clear()
     this.solid.dispose()
     this.water.dispose()
   }

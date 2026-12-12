@@ -40,6 +40,26 @@ function loadSample(name) {
   return samples.get(name)
 }
 
+// Short, distinct intervals help players notice a visitor beyond their
+// screen. Synthesizing the notes keeps the portable build self-contained.
+export function chime(reward = false) {
+  if (!volume || context?.state !== 'running') return
+  const notes = reward ? [523, 659, 784] : [330, 220]
+  for (let i = 0; i < notes.length; i++) {
+    const t = context.currentTime + i * (reward ? 0.09 : 0.18)
+    const voice = context.createOscillator()
+    const envelope = context.createGain()
+    voice.type = 'triangle'
+    voice.frequency.value = notes[i]
+    envelope.gain.setValueAtTime(0, t)
+    envelope.gain.linearRampToValueAtTime(0.14, t + 0.012)
+    envelope.gain.exponentialRampToValueAtTime(0.0001, t + 0.48)
+    voice.connect(envelope).connect(master)
+    voice.start(t)
+    voice.stop(t + 0.5)
+  }
+}
+
 // Trigger the first sound from a user gesture to unlock Web Audio on mobile.
 export async function play(event, id = 1) {
   if (!volume || !globalThis.AudioContext || !levels[event]) return

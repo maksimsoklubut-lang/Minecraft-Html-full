@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 — Nightfall
+
+- Added the Duskling, an original night creature with animated movement, a windup before contact and three health points. Added directional warnings, sound cues, touch targeting and a Glowstone reward.
+- Added a Morning or Night choice for new worlds. Night creatures are optional in Settings and only appear in Survival.
+- Added warm lighting and a six-block protection radius around Lamps and Glowstone. The HUD shows when you are protected.
+- Shared the animated creature model between WebGL and the software renderer. Batched WebGL geometry and reused a depth buffer for visible software creatures.
+- Reduced software ray traversal above terrain and tall builds. Added tests for attacks, occlusion, lighting, chunk eviction and software rendering.
+
 ## 0.2.0 — Survival and crafting
 
 - Added Survival and Creative choices to New World. Play still resumes the latest world or opens a Creative starter world.

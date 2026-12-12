@@ -1,7 +1,7 @@
 // One complete, versioned snapshot per deployment. Updating the worker
 // never swaps modules out from under a running world.
 const prefix = 'mossvale-' + self.registration.scope + '-'
-const version = prefix + '0.2.0'
+const version = prefix + '0.3.0'
 const files = [
   './',
   './index.html',
@@ -14,7 +14,7 @@ const files = [
   './assets/mark.svg',
   './assets/title.svg',
   './assets/valley.webp',
-  ...'audio blocks files icons input items jobs lite-view lite-world menu mesh meters player saves spawn survival vitals workshop terrain view wildlife worker world'
+  ...'audio blocks dusk-lite dusk-shape dusk-view files icons input items jobs lamps lite-view lite-world menu mesh meters night player saves spawn survival vitals workshop terrain view wildlife worker world'
     .split(' ')
     .map((m) => './src/' + m + '.js'),
   ...'click hurt splash glass swim dig-cloth dig-grass dig-gravel dig-sand dig-snow dig-stone dig-wood step-grass step-gravel step-sand step-stone step-wood'

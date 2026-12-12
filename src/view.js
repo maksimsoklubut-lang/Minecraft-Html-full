@@ -200,6 +200,14 @@ export class View {
     )
     world.water.color.copy(world.solid.color)
     world.waterFrame.value = Math.floor(clock * 10) % 32
+    const sources = world.lamps.nearest(player.x, player.eyeY, player.z)
+    const { lampCenters, lampCount } = world.lampUniforms
+    lampCount.value = sources.length
+    for (let i = 0; i < sources.length; i++) {
+      lampCenters.value[i * 3] = sources[i].x
+      lampCenters.value[i * 3 + 1] = sources[i].y
+      lampCenters.value[i * 3 + 2] = sources[i].z
+    }
     this.animateChips(clock)
     renderer.render(scene, camera)
     return daylight

@@ -1,5 +1,7 @@
 import { atlas, blocks } from './blocks.js'
 import { LiteWorld } from './lite-world.js'
+import { LIGHT_RADIUS } from './lamps.js'
+import { DuskLite } from './dusk-lite.js'
 
 // Compatibility renderer for mobile file viewers with no WebGL. Each ray
 // steps between voxel faces. Keep the hot loop allocation-free, sampling
@@ -39,7 +41,7 @@ export class LiteView {
     this.canvas.height = h
     this.image = this.ctx.createImageData(w, h)
   }
-  draw(player, hit, time, clock, radius, clouds) {
+  draw(player, hit, time, clock, radius, clouds, mobs = []) {
     const { width: w, height: h, data } = this.image
     const { grid, x: cx, z: cz } = this.world,
       tex = this.texture
@@ -57,6 +59,12 @@ export class LiteView {
     const fogG = underwater ? 87 : 52 + 178 * light
     const fogB = underwater ? 154 : 92 + 163 * light
     const frame = 224 + (floor(clock * 10) % 32)
+    if (mobs.length) this.dusk ??= new DuskLite()
+    const depth = mobs.length && this.dusk.prepare(mobs, player, this.image, this.focal, range)
+    const ceiling = this.world.ceiling ?? 255
+    const offset = 12 - cx - 5 * cz
+    const lights = this.world.lamps.nearest(ox, oy, oz)
+    const radius2 = LIGHT_RADIUS * LIGHT_RADIUS
     let out = 0
     for (let row = 0; row < h; row++) {
       const v = (h * 0.5 - row - 0.5) / this.focal
@@ -102,8 +110,8 @@ export class LiteView {
             z += sz
             axis = 2
           }
-          if (t >= range || y < 0 || y > 255) break
-          const cells = grid[12 + floor(x / 16) - cx + (floor(z / 16) - cz) * 5]
+          if (t >= range || y < 0 || (y > ceiling && sy > 0)) break
+          const cells = grid[offset + (x >> 4) + 5 * (z >> 4)]
           if (!cells) break
           const id = cells[(y << 8) + ((z & 15) << 4) + (x & 15)]
           if (!id || (id === 6 && underwater)) continue
@@ -118,6 +126,7 @@ export class LiteView {
             tu = 0.5 + ((oz - z - 0.5) * dx - (ox - x - 0.5) * dz) / Math.sqrt(horiz)
             tv = y + 1 - (oy + dy * dist)
             if (tu < 0 || tu >= 1 || tv < 0 || tv >= 1) continue
+            t = dist
           } else {
             tu = axis === 0 ? oz + dz * t : ox + dx * t
             tv = axis === 1 ? oz + dz * t : -(oy + dy * t)
@@ -142,12 +151,30 @@ export class LiteView {
           if (hit && x === hit.x && y === hit.y && z === hit.z) {
             shade *= Math.min(tu, tv, 1 - tu, 1 - tv) < 0.019 ? 0.28 : 1.13
           }
+          let glow = 0
+          if (lights.length) {
+            const px = ox + dx * t,
+              py = oy + dy * t,
+              pz = oz + dz * t
+            let nearest = radius2
+            for (let i = 0; i < lights.length; i++) {
+              const lamp = lights[i]
+              const lx = px - lamp.x,
+                ly = py - lamp.y,
+                lz = pz - lamp.z
+              nearest = Math.min(nearest, lx * lx + ly * ly + lz * lz)
+            }
+            // These colors are already in display space, so use the square
+            // root of the strength and tint from the linear WebGL shader.
+            glow = (1 - nearest / radius2) * (0.54 + 0.46 * shade)
+          }
           if (id !== 32 && id !== 43) shade *= 0.4 + 0.6 * light
           const fog = clamp((t / range - 0.48) / 0.52)
           shade *= 1 - fog
-          data[out++] = tex[index] * shade + fogR * fog
-          data[out++] = tex[index + 1] * shade + fogG * fog
-          data[out++] = tex[index + 2] * shade + fogB * fog
+          glow *= 1 - fog
+          data[out++] = tex[index] * Math.max(shade, 1.22 * glow) + fogR * fog
+          data[out++] = tex[index + 1] * Math.max(shade, 0.94 * glow) + fogG * fog
+          data[out++] = tex[index + 2] * Math.max(shade, 0.62 * glow) + fogB * fog
           painted = true
           break
         }
@@ -163,9 +190,13 @@ export class LiteView {
           data[out++] = fogG - blue * (34 + 43 * light)
           data[out++] = fogB - blue * 17
         }
+        // The DDA measures distance along a unit ray. Its projection onto the
+        // camera's forward axis is t * inv. Sky has zero inverse depth.
+        if (depth) depth[out >> 2] = painted ? 1 / (t * inv) : 0
         data[out++] = 255
       }
     }
+    if (depth) this.dusk.draw(clock, fogR, fogG, fogB)
     this.ctx.putImageData(this.image, 0, 0)
     return light
   }

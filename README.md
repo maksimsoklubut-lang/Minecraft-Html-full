@@ -1,4 +1,4 @@
-# Mossvale · Alpha 0.2.0
+# Mossvale · Alpha 0.3.0
 
 A single-player sandbox for desktop and mobile browsers. Gather resources and craft tools in Survival, or fly and build with 63 blocks in Creative. The interface is in English.
 
@@ -11,6 +11,14 @@ A single-player sandbox for desktop and mobile browsers. Gather resources and cr
 Select **New World → Survival → Create & Play** to start gathering resources. Use **Natural** terrain to find ores. **Superflat** has a stone foundation without ore deposits. Type a numeric or text seed, or leave the field blank for a random world. Seed **12345** on Natural terrain includes the lake house.
 
 **Play** resumes the latest world. With no previous saves, it starts the lakeside Creative world. **My Worlds** lists saved worlds and handles backups. Earlier saves open in Creative.
+
+### Survive a night
+
+Pick **New World → Survival**, set **Start time** to **Night**, then choose **Create & Play**. For a quick first encounter, choose **Natural** with seed **53** or **Superflat** and look ahead. On Natural terrain the first Duskling will look for open ground nearby. A sound and a direction hint warn you when one gets close.
+
+- Aim at a Duskling within 3.5 blocks. Hold the left mouse button, or hold **Attack** on a phone. The **Break** button changes as you aim. If the browser does not capture the mouse, use separate clicks. Walls block attacks.
+- Three hits defeat a Duskling. Make room for one Glowstone in your inventory. Place it with **Use** or right-click. The **Protected** indicator appears at night within six blocks of a Lamp or Glowstone.
+- Dusklings vanish at dawn. **Settings → Night creatures** turns encounters on or off. Creative stays peaceful. Placed lights and gathered items persist across saves. Creatures reset when you reopen the world or respawn.
 
 ### Your first tools
 
@@ -38,7 +46,7 @@ The folder version uses ES modules and workers, so serve it over HTTP or HTTPS. 
 
 Open the single HTML file in a browser that runs JavaScript. The game automatically runs generation in small batches on the main thread if module workers are missing, blocked or unresponsive.
 
-When WebGL 2 is unavailable the game switches to a software renderer. You can also choose **Settings → Compatibility mode → Done** on the title screen before pressing **Play**. This mode uses a lower resolution, two chunks of view distance, simplified water and lighting, and omits wildlife and particle effects. The world format, inventory and controls stay the same.
+When WebGL 2 is unavailable the game switches to a software renderer. You can also choose **Settings → Compatibility mode → Done** on the title screen before pressing **Play**. This mode uses a lower resolution, two chunks of view distance, simplified water and lighting, and omits ambient rabbits, butterflies and particle effects. Dusklings and protective lights work in both modes. The world format, inventory and controls stay the same.
 
 If a viewer blocks browser storage, the world is temporary. Choose **Save & Quit → Export World** to download a backup if the viewer allows downloads. Check that the file exists before leaving. Restore it using **My Worlds → Import**. If saving is still unavailable, select **Play Once** and export again before leaving.
 
@@ -65,6 +73,7 @@ The service worker caches a complete offline copy after the first successful loa
 | Sneak or fly down | Shift | Down |
 | Toggle flight in Creative | F or double Space | Fly |
 | Mine | Hold left mouse | Hold Break |
+| Attack a Duskling | Aim and hold left mouse | Aim and hold Attack |
 | Place a block, eat or open a station | Right click | Use in Survival, Place in Creative |
 | Pick a block in Creative | Middle click | Select it in Inventory |
 | Select slot | 1–9 or wheel | Tap the hotbar |
@@ -83,12 +92,14 @@ IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this
 - 16 × 16 × 256 chunks held in typed arrays. A bounded worker pool builds nearby chunks first and transfers completed geometry to the renderer.
 - Hidden faces are discarded. Greedy meshing merges equally lit faces and preserves texture repeats. The atlas uses isolated mip levels and nearest filtering.
 - Underground faces are skipped until digging or moving below ground. Editing rebuilds the dirty chunk and any affected neighbors. Distant GPU buffers are disposed.
+- Both renderers show up to four Dusklings. WebGL batches the models into one draw call. Software mode skips offscreen creatures and stops upward rays above the highest loaded block.
+- Lamps and Glowstone are indexed by chunk. The four nearest sources within 32 blocks cast warm light. Every loaded source provides protection, including across chunk boundaries. Light and protection use a simple radial falloff and range respectively, so walls do not block them.
 - The HUD reuses unchanged slot icons and only redraws the health, hunger and air meters when the displayed values change.
 - Settings include a 2–9 chunk radius, adaptive resolution, field of view, clouds, animals, sensitivity, sound and the daylight cycle. Lower the radius first if memory is tight.
 
 ## Development
 
-`npm test` runs the dependency-free Node tests for generation, meshing, movement, picking, crafting, storage, survival mechanics and save validation. Rebuild the downloadable file with `node tools/portable.js dist/Mossvale.html` when publishing changes. See [TODO.md](TODO.md) and [CHANGELOG.md](CHANGELOG.md) for scope and known limitations.
+`npm test` runs the dependency-free Node tests for generation, meshing, movement, picking, crafting, storage, survival mechanics, night encounters, lighting and save validation. Rebuild the downloadable file with `node tools/portable.js dist/Mossvale.html` when publishing changes. See [TODO.md](TODO.md) and [CHANGELOG.md](CHANGELOG.md) for scope and known limitations.
 
 The original multipart archives remain unchanged. The small runtime atlas and selected OGG samples were prepared from the supplied 1.12.2 resources. See tools/assets.py for optional regeneration instructions. The menu panorama is a rendering of the starter valley. The game engine, interface, terrain and saves are implemented in JavaScript. No Java installation is required.
 

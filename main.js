@@ -7,10 +7,12 @@ import { meters } from './src/meters.js'
 import { mine } from './src/items.js'
 import { chestKey, stationFor, spend, takeBlock } from './src/survival.js'
 import { workshop } from './src/workshop.js'
+import { Night, nightTime } from './src/night.js'
+import { DuskView } from './src/dusk-view.js'
 import { Wildlife } from './src/wildlife.js'
 import { blocks, icon, atlasReady } from './src/blocks.js'
 import { setupInput } from './src/input.js'
-import { play } from './src/audio.js'
+import { play, chime } from './src/audio.js'
 import { saveWorld } from './src/saves.js'
 import {
   $,
@@ -29,7 +31,7 @@ import {
 } from './src/menu.js'
 
 const canvas = $('game')
-let view, world, record, player, animals
+let view, world, record, player, animals, night, duskView
 let webView,
   liteView,
   graphicsFailed = false
@@ -166,7 +168,28 @@ function dig(dt, hit) {
   }
   $('mining').lastChild.style.width = Math.floor((100 * mining.progress) / mining.seconds) + '%'
 }
+let fought = false
+function strike(mob) {
+  fought = true
+  cancelBreak()
+  const result = night.strike(mob)
+  if (!result) return
+  swing()
+  if (result === 'hit') play('break', 5)
+  else chime(true)
+  if (result !== 'hit') {
+    slot(record.slot, true)
+    itemLabel(result === 'full' ? 'Backpack full' : '+1 Glowstone · Place for protection')
+  }
+}
 function action(kind, repeated = false) {
+  if (kind === 'break' && night?.active) {
+    if (!repeated) fought = false
+    const mob = night.target(player)
+    if (mob) return strike(mob)
+    // Keep holding after winning without digging the ground behind the target.
+    if (fought) return
+  }
   const hit = target()
   if (kind === 'break') {
     if (vitals) startBreak(hit)
@@ -257,6 +280,51 @@ function sample(dt) {
   }
   sampleTime = frames = 0
 }
+function encounterHud(mob) {
+  const label = $('night')
+  const showStatus = !!night?.active && !mob
+  if (label.hidden === showStatus) label.hidden = !showStatus
+  if (showStatus) {
+    let nearby = null,
+      range = 7
+    if (!night.safe)
+      for (const m of night.mobs) {
+        const distance = Math.hypot(m.x - player.x, m.y - player.y, m.z - player.z)
+        if (distance < range) {
+          nearby = m
+          range = distance
+        }
+      }
+    if (nearby && !nearby.heard) {
+      nearby.heard = true
+      chime()
+    }
+    let text = night.safe ? 'Protected' : 'Night'
+    if (nearby) {
+      const dx = nearby.x - player.x,
+        dz = nearby.z - player.z
+      const angle = Math.atan2(-dx, -dz) - player.yaw
+      text =
+        Math.cos(angle) < -0.65
+          ? 'Behind you'
+          : Math.abs(Math.sin(angle)) < 0.45
+            ? 'Duskling'
+            : Math.sin(angle) > 0
+              ? 'On your left'
+              : 'On your right'
+    }
+    if (label.lastElementChild.textContent !== text) {
+      label.lastElementChild.textContent = text
+      label.className = night.safe ? 'safe' : nearby ? 'alert' : ''
+    }
+  }
+  const enemy = $('enemy')
+  if (enemy.hidden === !!mob) {
+    enemy.hidden = !mob
+    input.setAttack(!!mob)
+  }
+  if (mob && enemy.dataset.hp !== String(mob.hp)) enemy.dataset.hp = mob.hp
+}
 function frame(now) {
   if (!active()) return
   const dt = Math.max(0, (now - last) / 1000)
@@ -268,9 +336,19 @@ function frame(now) {
   const controls = input.read()
   if (vitals && record.vitals.hunger <= 6) controls.sprint = false
   player.tick(step, controls, world.get, play)
-  const hit = target()
+  let hit = target()
   if (vitals) {
     const before = record.vitals.health
+    const wasNight = night.active
+    night.update(step, player, vitals, settings.hostiles)
+    if (!wasNight && night.active && !night.safe && !saveFailed) {
+      const key = matchMedia('(pointer:coarse)').matches ? 'Attack' : 'left click'
+      notify('Nightfall · Aim at a Duskling and hold ' + key + '.')
+    }
+    if (wasNight && !night.active && settings.hostiles) notify('Daybreak · The Dusklings have vanished.')
+    const mob = night.target(player)
+    if (mob) hit = null
+    encounterHud(mob)
     const cause = vitals.update(step, player, controls)
     meters(record.vitals)
     if (before > record.vitals.health) play('hurt')
@@ -281,7 +359,9 @@ function frame(now) {
   }
   world.move(player.x, player.z, settings.distance, player.eyeY)
   animals?.update(step, player, world.get, light)
-  light = view.draw(player, hit, record.time, elapsed, settings.distance, settings.clouds)
+  if (night?.mobs.length && !view.lite) duskView ??= new DuskView(view.scene)
+  duskView?.update(night.mobs, elapsed)
+  light = view.draw(player, hit, record.time, elapsed, settings.distance, settings.clouds, night?.mobs)
   frameId = requestAnimationFrame(frame)
 }
 function resume() {
@@ -382,6 +462,9 @@ function quit() {
   stop('title')
   animals?.dispose()
   animals = null
+  duskView?.dispose()
+  duskView = night = null
+  encounterHud(null)
   world?.dispose()
   world = record = player = vitals = null
   meters(null)
@@ -467,6 +550,7 @@ async function start(data) {
     player = new Player(record.player || safeSpawn(record))
     if (record.mode === 'survival') {
       vitals = new Vitals(record.vitals)
+      night = new Night(record, world)
       vitals.peakY = record.peakY ?? null
       player.flying = false
     }
@@ -481,7 +565,8 @@ async function start(data) {
       }
       try {
         resume()
-        if (vitals && !record.player) notify('Hold Break on a log, then open Inventory.')
+        if (vitals && !record.player && !(settings.hostiles && nightTime(record.time)))
+          notify('Hold Break on a log, then open Inventory.')
         else if (view.lite) notify('Compatibility mode · Short view distance')
       } catch (error) {
         fail(error)
