@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#263324">
+<title>Mossvale · Creative Sandbox</title>
+<link rel="icon" href="./assets/mark.svg">
+<link rel="preload" href="./vendor/ui.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./touch.css">
+</head>
+<body>
+<canvas id="game" hidden></canvas>
+<main id="home">
+  <div id="landscape"></div>
+  <div class="center">
+    <img id="title" alt="Mossvale" src="./assets/title.svg">
+    <nav>
+      <button class="btn green" id="play" data-icon="play">Play</button>
+      <button class="btn" id="worlds" data-icon="world">My Worlds</button>
+      <button class="btn" id="settings" data-icon="gear">Settings</button>
+    </nav>
+  </div>
+  <footer>
+    <span>Alpha 0.1.0</span>
+    <div class="row">
+      <button id="help" class="btn square" title="How to play" aria-label="How to play" data-icon="book"></button>
+      <button id="sound" class="btn square" title="Toggle sound" aria-label="Toggle sound" data-icon="sound"></button>
+      <button id="full" class="btn square" title="Fullscreen" aria-label="Fullscreen" data-icon="full"></button>
+    </div>
+  </footer>
+</main>
+<section id="hud" hidden>
+  <button id="pause" class="hud-button" data-icon="pause" aria-label="Pause"></button>
+  <div id="hint"></div>
+  <div id="touch"></div>
+  <div id="cross"></div>
+  <div id="held"></div>
+  <div id="hotbar" class="slots"></div>
+  <div id="item"></div>
+  <div id="stats" hidden></div>
+</section>
+<section id="overlay" hidden>
+ <div id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"></div>
+</section>
+<div role="status" id="notice" hidden></div>
+<script type="module" src="./main.js"></script>
+</body></html>
