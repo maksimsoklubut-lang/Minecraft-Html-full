@@ -1,11 +1,66 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { amount, craft, durability, recipes } from '../src/items.js'
-import { moveStack, prepareSurvival, spend, stationFor, syncBelt, takeBlock } from '../src/survival.js'
+import {
+  eatSelected,
+  moveStack,
+  prepareSurvival,
+  spend,
+  stationFor,
+  syncBelt,
+  takeBlock,
+  useAction
+} from '../src/survival.js'
+import { Vitals } from '../src/vitals.js'
 
 const stack = (id, count = 1, wear = 0) => ({ id, count, wear })
 const fresh = () =>
   prepareSurvival({ seed: 1, flat: true, edits: {}, slot: 0, hotbar: Array(9).fill(1) })
+
+test('roots plant on soil, harvest ripe crops and cannot be eaten over young plants', () => {
+  for (const id of [86, 87]) {
+    assert.equal(useAction(id, 80), 'Plant')
+    for (const target of [81, 93, 95, 85, 61, 62, 63]) assert.equal(useAction(id, target), 'Use')
+    for (const target of [84, 94, 98]) assert.equal(useAction(id, target), 'Harvest')
+    assert.equal(useAction(id, 94, true), 'Use')
+    assert.equal(useAction(id, undefined), 'Eat')
+    assert.equal(useAction(id, 1), 'Eat')
+  }
+  assert.equal(useAction(79, 29), 'Till')
+  assert.equal(useAction(78, 80), 'Plant')
+  assert.equal(useAction(88, 80), 'Eat')
+  assert.equal(useAction(90, 62, true), 'Eat')
+})
+
+test('stew restores hunger and returns a bowl even when the last serving fills the pack', () => {
+  const w = fresh()
+  const vitals = new Vitals(w.vitals)
+  w.pack = Array.from({ length: 36 }, () => stack(2, 64))
+  w.pack[0] = stack(90, 2)
+  syncBelt(w)
+  w.vitals.hunger = 4
+  const before = structuredClone(w)
+  assert.match(eatSelected(w, vitals).error, /bowl/)
+  assert.deepEqual(w, before)
+  w.pack[1] = stack(89, 63)
+  syncBelt(w)
+  assert.equal(eatSelected(w, vitals).id, 90)
+  assert.equal(w.vitals.hunger, 12)
+  assert.deepEqual(w.pack[1], stack(89, 64))
+  assert.deepEqual(w.pack[0], stack(90))
+  assert.equal(eatSelected(w, vitals).id, 90)
+  assert.equal(w.vitals.hunger, 20)
+  assert.deepEqual(w.pack[0], stack(89))
+  assert.equal(w.hotbar[0], 89)
+  w.slot = 8
+  w.pack[8] = stack(87)
+  syncBelt(w)
+  assert.match(eatSelected(w, vitals).error, /full/)
+  assert.deepEqual(w.pack[8], stack(87))
+  w.vitals.hunger = 19
+  assert.equal(eatSelected(w, vitals).id, 87)
+  assert.equal(w.hotbar[8], 0)
+})
 
 // Model one voxel with the same conditional write contract as the streaming world.
 function voxel(id) {

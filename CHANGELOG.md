@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 — Vegetable garden
+
+- Added carrots and potatoes to new and existing Survival worlds. Aim a wooden hoe at grass to find vegetables, plant them directly and harvest three from each ripe plant.
+- Added nine recipe variants for baked potatoes, reusable bowls and vegetable stew. The furnace can bake eight potatoes with one coal. Eating stew restores up to eight hunger points and returns the bowl.
+- Updated new Lakeside Farm worlds with mixed crops, starter ingredients and a second furnace. Start with 12 of 20 hunger points and collect a baked potato from the furnace on the left to make your first meal.
+- Added touch labels for tilling, planting, harvesting and eating. Aiming at farmland with a raw vegetable lets you plant it safely.
+- Added sounds for eating and tilling. Quick taps on recipes work immediately after opening the menu or rotating the phone.
+- Grouped simultaneous crop updates into one mesh request per affected chunk. Changes between growth stages leave neighboring chunks alone.
+- Added crop and food checks to save imports. Older wheat fields retain their growth timers. The new textures fit in the existing 256 × 256 atlas.
+
 ## 0.5.0 — Lost packs
 
 - Added single-item and whole-stack drops to the Survival inventory on phones and desktop. Q drops one item and Shift + Q drops the stack.

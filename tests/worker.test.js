@@ -106,6 +106,35 @@ test('fallback preserves pending remesh of a ready chunk', async (t) => {
   assert.equal(world.dirty.size, 0)
 })
 
+test('one growth tick sends a single up-to-date mesh job even for a row at a chunk edge', async (t) => {
+  const jobs = []
+  class TrackingWorker extends FakeWorker {
+    postMessage(job) {
+      if (job.type === 'mesh') {
+        const row = 65 * 256 + 16
+        jobs.push({ key: job.key, plants: Array.from(job.data.slice(row, row + 4)) })
+      }
+      super.postMessage(job)
+    }
+  }
+  const world = createWorld(t, TrackingWorker)
+  await until(() => world.progress() === 1)
+  const first = world.scene.children[0]
+  for (let x = 0; x < 4; x++) world.set(x, 65, 1, 81)
+  await until(() => !world.scene.children.includes(first))
+  jobs.length = 0
+  for (let x = 0; x < 4; x++) world.set(x, 65, 1, 82)
+  assert.equal(world.get(0, 65, 1), 82)
+  assert.equal(world.record.edits['0,0'][65 * 256 + 19], 82)
+  await until(() => jobs.length > 0)
+  assert.deepEqual(jobs, [{ key: '0,0', plants: [82, 82, 82, 82] }])
+
+  jobs.length = 0
+  world.set(0, 65, 1, 3)
+  await until(() => jobs.length > 0)
+  assert.deepEqual(jobs.map((job) => job.key).sort(), ['-1,0', '0,0'])
+})
+
 test('disposing a world cancels queued fallback work', async (t) => {
   const world = createWorld(t, BlockedWorker)
   world.dispose()

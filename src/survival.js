@@ -1,11 +1,39 @@
 import { isCrop } from './blocks.js'
+import { cropForSeed, ripeCrop } from './crops.js'
 import { add, durability, mine } from './items.js'
-import { newVitals } from './vitals.js'
+import { newVitals, nutrition } from './vitals.js'
 import { prepareStart } from './spawn.js'
 
 export const chestKey = (hit) => [hit.x, hit.y, hit.z].join(',')
 export const stationFor = (id) =>
   id === 61 ? 'table' : id === 62 || id === 85 ? 'furnace' : id === 63 ? 'chest' : null
+
+// Keep the touch label and the action behind it in sync. A vegetable
+// pointed at a growing crop or its soil should never be eaten by mistake.
+export function useAction(id, target, down) {
+  if (!down && stationFor(target)) return 'Use'
+  if (!down && ripeCrop(target)) return 'Harvest'
+  if (cropForSeed(id)) {
+    if (target === 80) return 'Plant'
+    if (isCrop(target)) return 'Use'
+  }
+  if (nutrition(id)) return 'Eat'
+  if (id === 79 && (target === 1 || target === 2 || target === 29)) return 'Till'
+  return 'Use'
+}
+
+export function eatSelected(w, vitals) {
+  const stack = w.pack[w.slot]
+  if (!stack || !nutrition(stack.id)) return { error: 'Select food' }
+  if (w.vitals.hunger >= 20) return { error: 'Already full' }
+  const next = w.pack.slice()
+  next[w.slot] = stack.count === 1 ? null : { ...stack, count: stack.count - 1 }
+  if (stack.id === 90 && add(next, 89)) return { error: 'Make room for an empty bowl' }
+  if (!vitals.eat(stack.id)) return { error: 'Cannot eat now' }
+  w.pack = next
+  syncBelt(w)
+  return { id: stack.id }
+}
 
 // The first row of the pack is the source of truth for survival slots.
 // Mirror IDs only for the existing renderer and the portable save format.

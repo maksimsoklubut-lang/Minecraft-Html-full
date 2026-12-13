@@ -1,3 +1,5 @@
+import { isCrop, isInventoryItem } from './blocks.js'
+import { cropForBlock } from './crops.js'
 import { DROP_LIMIT, PACK_LIMIT } from './loot.js'
 import { durability } from './items.js'
 import { validFurnace } from './furnace.js'
@@ -117,7 +119,7 @@ function editedBlock(edits, x, y, z) {
 function stack(item) {
   check(plain(item), 'inventory slot')
   const { id, count, wear } = item
-  check(integer(id, 1, 79), 'item ID')
+  check(isInventoryItem(id), 'item ID')
   const maxUses = durability(id)
   check(integer(count, 1, maxUses ? 1 : 64), 'stack size')
   check(integer(wear, 0, maxUses ? maxUses - 1 : 0), 'item wear')
@@ -201,13 +203,17 @@ function survivalData(record, edits) {
     data.crops = {}
     for (const key of Object.keys(crops)) {
       const [x, y, z] = position(key, 'crop position')
-      check(integer(editedBlock(edits, x, y, z), 81, 84), 'crop block')
+      const crop = cropForBlock(editedBlock(edits, x, y, z))
+      check(crop, 'crop block')
       check(y > 0 && editedBlock(edits, x, y - 1, z) === 80, 'farmland')
       check(plain(crops[key]), 'crop data')
-      const { planted, duration } = crops[key]
+      const { planted, duration, seed } = crops[key]
+      // Older wheat timers did not include a seed. Keep their shape on export.
+      check((seed === undefined ? 78 : seed) === crop.seed, 'crop seed')
       check(Number.isFinite(planted) && planted >= 0 && planted <= clock, 'planting time')
       check(duration === 30 || duration === 60, 'growth duration')
       data.crops[key] = { planted, duration }
+      if (seed !== undefined) data.crops[key].seed = seed
     }
   }
   if (furnaces !== undefined) {
@@ -241,7 +247,10 @@ export function validateWorld(record) {
   check(integer(slot, 0, 8), 'selected slot')
   check(Array.isArray(hotbar) && hotbar.length === 9, 'hotbar size')
   for (const item of hotbar) {
-    check(mode === 'survival' ? integer(item, 0, 79) : integer(item, 1, 63), 'hotbar items')
+    check(
+      mode === 'survival' ? item === 0 || isInventoryItem(item) : integer(item, 1, 63),
+      'hotbar items'
+    )
   }
 
   let player = null
@@ -269,8 +278,9 @@ export function validateWorld(record) {
     for (const index of Object.keys(changes)) {
       check(integer(+index, 0, 65535) && String(+index) === index, 'block position')
       const block = changes[index]
-      check(integer(block, 0, 63) || (mode === 'survival' && integer(block, 80, 85)), 'block type')
-      if (block >= 81) {
+      const timed = block === 85 || isCrop(block)
+      check(integer(block, 0, 63) || (mode === 'survival' && (block === 80 || timed)), 'block type')
+      if (timed) {
         // A planted stalk or burning furnace cannot be restored without its timer.
         const x = pair[0] * 16 + (index & 15)
         const z = pair[1] * 16 + ((index >> 4) & 15)

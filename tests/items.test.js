@@ -25,6 +25,50 @@ test('storage fills existing stacks first, reports overflow and removes across s
   assert.deepEqual(pack, [null, stack(4, 61), stack(7, 1)])
 })
 
+test('vegetables, cooked food and bowls stack to 64 while growing crops stay out of storage', () => {
+  for (const id of [86, 87, 88, 89, 90]) {
+    const pack = empty(1)
+    assert.equal(add(pack, id, 65), 1)
+    assert.deepEqual(pack, [stack(id, 64)])
+  }
+  for (const id of [0, 80, 84, 85, 86.5, '87', 91, 94, 95, 98, 99]) {
+    const pack = empty(1)
+    assert.equal(add(pack, id), 1)
+    assert.deepEqual(pack, [null])
+  }
+})
+
+test('young crops return their seed, ripe carrots and potatoes yield three roots', () => {
+  for (const [first, seed] of [
+    [81, 78],
+    [91, 86],
+    [95, 87]
+  ]) {
+    for (let id = first; id < first + 3; id++) {
+      assert.deepEqual(mine(id), { seconds: 0.1, drop: seed, count: 1 })
+    }
+    const expected = seed === 78 ? { drop: 77, count: 1 } : { drop: seed, count: 3 }
+    assert.deepEqual(mine(first + 3, 79), { seconds: 0.1, ...expected })
+  }
+})
+
+test('three matching planks make four bowls at a table and stew requires a cooked potato', () => {
+  for (const plank of [9, 35, 36]) {
+    const bowls = find('table', 89, plank)
+    assert.deepEqual(bowls.inputs, [[plank, 3]])
+    const pack = [stack(plank, 3), stack(86, 1), stack(87, 1)]
+    assert.ok(craft(pack, bowls))
+    assert.deepEqual(pack[0], stack(89, 4))
+    const stew = find('hand', 90, 89)
+    const before = structuredClone(pack)
+    assert.equal(craft(pack, stew), false)
+    assert.deepEqual(pack, before)
+    pack[2] = stack(88, 1)
+    assert.ok(craft(pack, stew))
+    assert.deepEqual(pack.filter(Boolean), [stack(89, 3), stack(90, 1)])
+  }
+})
+
 test('tools keep individual wear and never stack', () => {
   const pack = empty(2)
   assert.equal(add(pack, 70, 3, 7), 1)

@@ -29,6 +29,8 @@ TINTS = {
 SOUNDS = {
     'click': 'random/click',
     'pickup': 'random/pop',
+    'eat': 'random/eat1',
+    'till': 'item/hoe/till1',
     'hurt': 'damage/hit1',
     'splash': 'liquid/splash',
     'swim': 'liquid/swim1',
@@ -84,7 +86,15 @@ def make_atlas(source, tiles, items, states):
     textures = folder.removesuffix('blocks/')
     chest = chest_faces(source, textures)
     atlas = Image.new('RGBA', (256, 256))
-    assert len(tiles) == 64 and len(items) == 16 and len(states) <= 16
+    assert len(tiles) == 64
+    occupied = set()
+
+    def place(index, tile):
+        if not 0 <= index < 256 or index in occupied:
+            raise ValueError(f'Invalid or duplicate atlas tile {index}')
+        occupied.add(index)
+        atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
+
     for block, (_, _, *faces) in enumerate(tiles):
         for face, filename in enumerate(faces):
             if filename:
@@ -93,19 +103,16 @@ def make_atlas(source, tiles, items, states):
                 if index >= 160:
                     index += 32
                 tile = chest[filename] if filename in chest else texture(source, folder, filename)
-                atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
-    for index, (_, filename) in enumerate(items, start=160):
-        tile = texture(source, textures + 'items/', filename)
-        atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
-    for index, (_, _, *faces) in enumerate(states, start=176):
+                place(index, tile)
+    for _, index, _, filename in items:
+        place(index, texture(source, textures + 'items/', filename))
+    for _, index, _, _, *faces in states:
         # A state adds exactly one new texture and can reuse existing faces.
         filename, = (face for face in faces if isinstance(face, str))
-        tile = texture(source, folder, filename)
-        atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
+        place(index, texture(source, folder, filename))
     # Reserve the last two rows for water, in the order used by the shader.
     for frame in range(32):
-        tile = texture(source, folder, 'water_still', frame)
-        atlas.paste(tile, (frame % 16 * 16, 224 + frame // 16 * 16))
+        place(224 + frame, texture(source, folder, 'water_still', frame))
     atlas.save(ASSETS / 'atlas.png', optimize=True)
 
 

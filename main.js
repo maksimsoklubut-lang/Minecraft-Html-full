@@ -2,12 +2,13 @@ import { LiteView } from './src/lite-view.js'
 import { View } from './src/view.js'
 import { Player } from './src/player.js'
 import { safeSpawn } from './src/spawn.js'
-import { Vitals, newVitals } from './src/vitals.js'
+import { Vitals, newVitals, nutrition } from './src/vitals.js'
 import { meters } from './src/meters.js'
 import { GroundItems, bearing } from './src/loot.js'
 import { Production } from './src/production.js'
 import { mine } from './src/items.js'
-import { chestKey, stationFor, spend, takeBlock } from './src/survival.js'
+import { chestKey, stationFor, spend, takeBlock, eatSelected, useAction } from './src/survival.js'
+import { cropForSeed, ripeCrop } from './src/crops.js'
 import { workshop } from './src/workshop.js'
 import { Night, nightTime } from './src/night.js'
 import { DuskView } from './src/dusk-view.js'
@@ -132,7 +133,10 @@ function refreshHeld(silent) {
     held.dataset.id = id
     held.replaceChildren(...(id ? [icon(id)] : []))
   }
-  itemLabel(silent ? '' : id ? blocks[id].name : 'Empty hand')
+  const points = nutrition(id)
+  itemLabel(
+    silent ? '' : id ? blocks[id].name + (points ? ' · +' + points + ' hunger' : '') : 'Empty hand'
+  )
 }
 function target() {
   return player.pick(world.get, selected() === 6)
@@ -173,6 +177,7 @@ function finishBreak(hit) {
     if (isCrop(id)) harvested = true
     if (dropped) itemLabel('Backpack full · Items on ground')
     else if (id === 84) itemLabel('+1 Wheat · +2 Wheat Seeds')
+    else if (ripeCrop(id)) itemLabel('+3 ' + blocks[id].name)
     else if (broken) itemLabel('Tool broke')
     else if (loot) itemLabel('+1 ' + blocks[loot].name)
   } else if (y === 0 || !world.set(x, y, z, 0)) return
@@ -240,32 +245,37 @@ function action(kind, repeated = false) {
     return
   }
   if (vitals) {
-    if (hit && stationFor(hit.id) && !input.read().down) {
+    const down = input.read().down
+    const use = useAction(id, hit?.id, down)
+    if (hit && stationFor(hit.id) && !down) {
       if (!repeated) bag(stationFor(hit.id), chestKey(hit))
       return
     }
-    if (hit?.id === 84 && !input.read().down) {
+    if (use === 'Harvest') {
       if (!repeated) finishBreak(hit)
       return
     }
-    if (id === 65 || id === 76) {
+    if (use === 'Eat') {
       if (repeated) return
-      if (!vitals.eat(id)) return itemLabel('Already full')
-      spend(record)
-      play('place', 5)
+      const { error } = eatSelected(record, vitals)
+      if (error) return itemLabel(error)
+      play('eat')
       slot(record.slot, true)
       itemLabel('Ate ' + blocks[id].name)
+      swing()
       return
     }
-    if (id === 79 || id === 78) {
+    if (id === 79 || cropForSeed(id)) {
       if (repeated || isCrop(hit?.id)) return
       const result = production.use(hit)
       if (result.error) return itemLabel(result.error)
       vitals.activity()
-      play('place', result.id)
+      play(result.id === 80 ? 'till' : 'place', result.id)
       slot(record.slot, true)
-      if (result.broken) itemLabel('Hoe broke')
-      else if (result.id === 80) itemLabel('Soil tilled · Select wheat seeds')
+      if (result.found)
+        itemLabel('Found a ' + blocks[result.found].name + (result.broken ? ' · Hoe broke' : ''))
+      else if (result.broken) itemLabel('Hoe broke')
+      else if (result.id === 80) itemLabel('Soil tilled · Plant a crop')
       swing()
       return
     }
@@ -441,6 +451,7 @@ function frame(now) {
     if (cause) return death(cause)
     updateLoot(step)
     dig(step, hit)
+    input.setUse(useAction(selected(), hit?.id, controls.down))
     const prompt = mob
       ? ''
       : (hit && !controls.down
@@ -471,7 +482,7 @@ function resume() {
   mode = 'game'
   $('hud').hidden = false
   $('hud').classList.toggle('survival', !!vitals)
-  input.setSurvival(!!vitals)
+  input.setUse(vitals ? 'Use' : 'Place')
   meters(vitals ? record.vitals : null)
   $('home').hidden = true
   canvas.hidden = false

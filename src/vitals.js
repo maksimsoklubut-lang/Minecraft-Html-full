@@ -1,3 +1,16 @@
+const foodPoints = new Map([
+  [65, 4], // Apple
+  [76, 5], // Bread
+  [86, 3], // Carrot
+  [87, 1], // Potato
+  [88, 5], // Baked potato
+  [90, 8] // Vegetable stew
+])
+
+export function nutrition(id) {
+  return foodPoints.get(id) ?? 0
+}
+
 export function newVitals() {
   return { health: 20, hunger: 20, air: 10 }
 }
@@ -15,7 +28,7 @@ export class Vitals {
   }
 
   eat(id) {
-    const food = id === 65 ? 4 : id === 76 ? 5 : 0
+    const food = nutrition(id)
     const v = this.state
     if (!food || v.hunger >= 20 || !v.health) return false
     v.hunger = Math.min(20, v.hunger + food)

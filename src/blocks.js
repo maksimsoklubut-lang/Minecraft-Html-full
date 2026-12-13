@@ -69,40 +69,53 @@ const tiles = [
   ["Chest", "wood", "chest_top", "chest_front", "chest_bottom"]
 ]
 
-// Inventory-only sprites start at ID 64. Keep these in saved item order.
+// Each row starts with a stable saved ID and its atlas tile. Kitchen items
+// use spare tiles 144–148 among the bottom faces of single-texture blocks.
 // prettier-ignore
 const items = [
-  ["Stick", "stick"],
-  ["Apple", "apple"],
-  ["Coal", "coal"],
-  ["Iron Ingot", "iron_ingot"],
-  ["Gold Ingot", "gold_ingot"],
-  ["Diamond", "diamond"],
-  ["Wooden Pickaxe", "wood_pickaxe"],
-  ["Stone Pickaxe", "stone_pickaxe"],
-  ["Iron Pickaxe", "iron_pickaxe"],
-  ["Wooden Axe", "wood_axe"],
-  ["Stone Axe", "stone_axe"],
-  ["Iron Axe", "iron_axe"],
-  ["Bread", "bread"],
-  ["Wheat", "wheat"],
-  ["Wheat Seeds", "seeds_wheat"],
-  ["Wooden Hoe", "wood_hoe"]
+  [64, 160, "Stick", "stick"],
+  [65, 161, "Apple", "apple"],
+  [66, 162, "Coal", "coal"],
+  [67, 163, "Iron Ingot", "iron_ingot"],
+  [68, 164, "Gold Ingot", "gold_ingot"],
+  [69, 165, "Diamond", "diamond"],
+  [70, 166, "Wooden Pickaxe", "wood_pickaxe"],
+  [71, 167, "Stone Pickaxe", "stone_pickaxe"],
+  [72, 168, "Iron Pickaxe", "iron_pickaxe"],
+  [73, 169, "Wooden Axe", "wood_axe"],
+  [74, 170, "Stone Axe", "stone_axe"],
+  [75, 171, "Iron Axe", "iron_axe"],
+  [76, 172, "Bread", "bread"],
+  [77, 173, "Wheat", "wheat"],
+  [78, 174, "Wheat Seeds", "seeds_wheat"],
+  [79, 175, "Wooden Hoe", "wood_hoe"],
+  [86, 144, "Carrot", "carrot"],
+  [87, 145, "Potato", "potato"],
+  [88, 146, "Baked Potato", "potato_baked"],
+  [89, 147, "Bowl", "bowl"],
+  [90, 148, "Vegetable Stew", "mushroom_stew"]
 ]
 
-// Internal block states start at ID 80. Each adds one texture in row 11.
-// Numeric faces reuse an existing atlas tile, e.g. dirt or the furnace top.
+// Numeric faces reuse existing atlas tiles, e.g. dirt or the furnace top.
 // prettier-ignore
 const states = [
-  ["Farmland", "gravel", "farmland_wet", 2, 2],
-  ["Wheat", "grass", "wheat_stage_0"],
-  ["Wheat", "grass", "wheat_stage_2"],
-  ["Wheat", "grass", "wheat_stage_5"],
-  ["Wheat", "grass", "wheat_stage_7"],
-  ["Burning Furnace", "stone", 62, "furnace_front_on", 62]
+  [80, 176, "Farmland", "gravel", "farmland_wet", 2, 2],
+  [81, 177, "Wheat", "grass", "wheat_stage_0"],
+  [82, 178, "Wheat", "grass", "wheat_stage_2"],
+  [83, 179, "Wheat", "grass", "wheat_stage_5"],
+  [84, 180, "Wheat", "grass", "wheat_stage_7"],
+  [85, 181, "Burning Furnace", "stone", 62, "furnace_front_on", 62],
+  [91, 182, "Carrots", "grass", "carrots_stage_0"],
+  [92, 183, "Carrots", "grass", "carrots_stage_1"],
+  [93, 184, "Carrots", "grass", "carrots_stage_2"],
+  [94, 185, "Carrots", "grass", "carrots_stage_3"],
+  [95, 186, "Potatoes", "grass", "potatoes_stage_0"],
+  [96, 187, "Potatoes", "grass", "potatoes_stage_1"],
+  [97, 188, "Potatoes", "grass", "potatoes_stage_2"],
+  [98, 189, "Potatoes", "grass", "potatoes_stage_3"]
 ]
 
-export const isCrop = (id) => id >= 81 && id <= 84
+export const isCrop = (id) => Number.isInteger(id) && ((id >= 81 && id <= 84) || (id >= 91 && id <= 98))
 export const isPlant = (id) => (id >= 23 && id <= 25) || id === 30 || isCrop(id)
 
 export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
@@ -113,14 +126,16 @@ export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
   // Atlas slots 160–191 are reserved for items and internal states.
   bottom: bottom ? 128 + id + (id >= 32 ? 32 : 0) : id
 }))
-items.forEach(([name], index) => {
-  const tile = 160 + index
-  blocks.push({ name, item: true, top: tile, side: tile, bottom: tile })
-})
-states.forEach(([name, sound, top, side = top, bottom = top], index) => {
-  const face = (tile) => (typeof tile === 'string' ? 176 + index : tile)
-  blocks.push({ name, sound, internal: true, top: face(top), side: face(side), bottom: face(bottom) })
-})
+for (const [id, tile, name] of items) {
+  blocks[id] = { name, item: true, top: tile, side: tile, bottom: tile }
+}
+for (const [id, tile, name, sound, top, side = top, bottom = top] of states) {
+  const face = (value) => (typeof value === 'string' ? tile : value)
+  blocks[id] = { name, sound, internal: true, top: face(top), side: face(side), bottom: face(bottom) }
+}
+
+export const isInventoryItem = (id) =>
+  Number.isInteger(id) && id > 0 && id < blocks.length && !blocks[id].internal
 
 // The same module is imported inside generation workers, without a document.
 export const atlas = typeof document === 'undefined' ? null : new Image()

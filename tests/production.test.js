@@ -2,6 +2,7 @@ import { Player } from '../src/player.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { collect, enqueue, furnaceState } from '../src/furnace.js'
+import { rootAt } from '../src/crops.js'
 import { amount, recipes } from '../src/items.js'
 import { LiteWorld } from '../src/lite-world.js'
 import { Production } from '../src/production.js'
@@ -179,7 +180,7 @@ test('blocked soil costs no items and the last use of a hoe clears the selected 
   assert.deepEqual(w, covered)
 })
 
-test('Lakeside Farm starts with ripe wheat in reach and a working furnace on the right', (t) => {
+test('Lakeside Farm starts with ripe wheat, baked potatoes to the left and iron to the right', (t) => {
   const w = prepareSurvival({ ...fresh(), seed: 12345, flat: false, edits: {} }, true)
   const world = new LiteWorld(w)
   t.after(() => world.dispose())
@@ -191,9 +192,103 @@ test('Lakeside Farm starts with ripe wheat in reach and a working furnace on the
   assert.equal(hit.id, 84)
   assert.equal(takeBlock(w, world, hit).loot, 77)
   const key = '5,63,-6'
+  assert.equal(w.vitals.hunger, 12)
+  // The path to the left furnace must be clear when aiming from spawn.
+  world.move(-2, -4, 1)
+  player.look(-1.225, 0.225)
+  const oven = player.pick(world.get)
+  assert.deepEqual([oven.x, oven.y, oven.z, oven.id], [-2, 63, -4, 85])
+  assert.equal(furnaceState(w, '-2,63,-4').ready, 1)
+  assert.equal(collect(w, '-2,63,-4'), 1)
+  syncBelt(w)
+  assert.equal(amount(w.pack, 88), 1)
+  assert.equal(world.get(2, 63, -5), 94)
+  assert.equal(world.get(3, 63, -7), 98)
   assert.equal(furnaceState(w, key).ready, 1)
   production.advance(28)
   assert.equal(furnaceState(w, key).ready, 8)
   assert.equal(world.get(5, 63, -6), 62)
   assert.deepEqual(save(w), w)
 })
+
+test('one hidden carrot and potato per grass patch, even across negative coordinates', () => {
+  for (const seed of [0, -1, 12345, 2026]) {
+    for (const a of [-9, 0, 3])
+      for (const b of [-3, 0, 9]) {
+        const found = []
+        for (let x = a; x < a + 3; x++)
+          for (let z = b; z < b + 3; z++) {
+            const id = rootAt(seed, { x, z, id: 1 })
+            assert.equal(rootAt(seed, { x, z, id: 29 }), id)
+            assert.equal(rootAt(seed, { x, z, id: 2 }), 0)
+            if (id) found.push(id)
+          }
+        assert.deepEqual(found.sort(), [86, 87])
+      }
+  }
+})
+
+test('a root is only claimed on successful tilling and cannot be dug up again from dirt', (t) => {
+  const { w, world, production } = open(t)
+  const patch = []
+  for (let x = -12; x < -9; x++) for (let z = -12; z < -9; z++) patch.push({ x, y: 64, z, id: 1 })
+  const hit = patch.find((pos) => rootAt(w.seed, pos) === 86)
+  const { x, y, z } = hit
+  assert.match(production.prompt(hit, 79), /Dig up carrot/)
+  w.pack = Array.from({ length: 36 }, () => stack(2, 64))
+  w.pack[0] = stack(79)
+  syncBelt(w)
+  const before = save(w)
+  assert.match(production.use(hit).error, /Make room/)
+  assert.deepEqual(w, before)
+  w.pack[1] = null
+  assert.equal(production.use(hit).found, 86)
+  assert.equal(w.pack[0].wear, 1)
+  assert.equal(w.hotbar[1], 86)
+  assert.equal(world.get(x, y, z), 80)
+  assert.ok(production.use(hit).error)
+  world.set(x, y, z, 2)
+  assert.equal(production.use({ ...hit, id: 2 }).found, 0)
+  assert.equal(amount(w.pack, 86), 1)
+  assert.deepEqual(save(w), w)
+})
+
+for (const [seed, first, name] of [
+  [86, 91, 'carrots'],
+  [87, 95, 'potatoes']
+]) {
+  test(name + ' grow after reload and eviction, yield three and can be replanted', (t) => {
+    const { w, production, hit, world } = open(t)
+    world.set(-8, 64, -10, 6)
+    assert.equal(production.use(hit(64)).id, 80)
+    w.pack[1] = stack(seed)
+    syncBelt(w)
+    w.slot = 1
+    assert.equal(production.prompt(hit(64), seed), 'Use · Plant ' + name)
+    assert.deepEqual(production.use(hit(64)), { id: first, duration: 30 })
+    assert.equal(w.hotbar[1], 0)
+    assert.equal(w.crops[plot].seed, seed)
+    assert.equal(hit(65).id, first)
+    production.advance(10)
+    assert.equal(hit(65).id, first + 1)
+    assert.equal(production.prompt(hit(65), 0), 'Watered ' + name + ' · 20s')
+    const farm = open(t, save(w))
+    farm.production.advance(10)
+    assert.equal(farm.hit(65).id, first + 2)
+    farm.world.move(100, 100, 0)
+    farm.production.advance(10)
+    assert.equal(farm.hit(65).id, -1)
+    farm.world.move(-6, -10, 0)
+    assert.equal(farm.hit(65).id, first + 3)
+    assert.equal(farm.production.prompt(farm.hit(65), 0), 'Use · Harvest ' + name)
+    assert.ok(farm.mine(64).error)
+    assert.equal(farm.mine(65).loot, seed)
+    assert.equal(amount(farm.w.pack, seed), 3)
+    assert.equal(farm.production.use(farm.hit(64)).id, first)
+    assert.equal(farm.mine(65).loot, seed)
+    farm.production.advance(60)
+    assert.equal(farm.hit(65).id, 0)
+    assert.equal(amount(farm.w.pack, seed), 3)
+    assert.deepEqual(save(farm.w).crops, {})
+  })
+}

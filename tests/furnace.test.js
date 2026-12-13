@@ -11,6 +11,37 @@ const iron = smelting.find((r) => r.output === 67 && r.count === 1 && r.inputs[1
 const batch = smelting.find((r) => r.output === 67 && r.count === 8)
 const glass = smelting.find((r) => r.output === 10 && r.count === 1 && r.inputs[1][0] === 66)
 
+test('all logs or coal bake a potato and one coal cooks a batch in stages', () => {
+  const baking = smelting.filter((r) => r.output === 88)
+  for (const fuel of [4, 19, 21, 66]) {
+    const one = baking.find((r) => r.count === 1 && r.inputs[1][0] === fuel)
+    const w = world(stack(87), stack(fuel))
+    assert.ok(enqueue(w, key, one))
+    assert.ok(validFurnace(w.furnaces[key], w.clock))
+    assert.equal(collect(w, key), 0)
+    w.clock = SECONDS
+    assert.equal(collect(w, key), 1)
+    assert.deepEqual(w.pack.filter(Boolean), [stack(88)])
+  }
+  const w = world(stack(87, 8), stack(66), stack(15), stack(66))
+  assert.ok(
+    enqueue(
+      w,
+      key,
+      baking.find((r) => r.count === 8)
+    )
+  )
+  assert.equal(amount(w.pack, 66), 1)
+  assert.equal(amount(w.pack, 87), 0)
+  w.clock = SECONDS * 2.5
+  assert.equal(collect(w, key), 2)
+  assert.equal(canQueue(w, key, iron), false)
+  w.clock = SECONDS * 8
+  assert.equal(collect(w, key), 6)
+  assert.equal(amount(w.pack, 88), 8)
+  assert.equal(canQueue(w, key, iron), true)
+})
+
 test('all smelting variants reserve inputs and fuel immediately, with no instant output', () => {
   for (const recipe of smelting) {
     const w = world(...recipe.inputs.map(([id, count]) => stack(id, count)))

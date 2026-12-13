@@ -14,6 +14,8 @@ export function setVolume(value) {
 const levels = {
   click: 0.45,
   pickup: 0.48,
+  till: 0.55,
+  eat: 0.5,
   place: 0.55,
   break: 0.65,
   step: 0.28,
@@ -22,8 +24,9 @@ const levels = {
   hurt: 0.7
 }
 
+const directSamples = new Set(['click', 'pickup', 'hurt', 'splash', 'till', 'eat'])
 function sampleFor(event, material) {
-  if (event === 'click' || event === 'pickup' || event === 'hurt' || event === 'splash') return event
+  if (directSamples.has(event)) return event
   if (material === 'water') return 'swim'
   if (material === 'glass') {
     if (event === 'break') return 'glass'

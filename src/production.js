@@ -1,5 +1,6 @@
-import { isCrop } from './blocks.js'
-import { durability } from './items.js'
+import { blocks } from './blocks.js'
+import { cropForBlock, cropForSeed, rootAt } from './crops.js'
+import { add, durability } from './items.js'
 import { furnaceState } from './furnace.js'
 import { chestKey, spend, syncBelt } from './survival.js'
 
@@ -53,11 +54,11 @@ export class Production {
   }
 
   syncCrop(key) {
-    const { planted, duration } = this.w.crops[key]
+    const { planted, duration, seed = 78 } = this.w.crops[key]
     const step = duration / 3
     let stage = 0
     while (stage < 3 && planted + step * (stage + 1) <= this.w.clock) stage++
-    this.write(key, 81 + stage)
+    this.write(key, cropForSeed(seed).first + stage)
     this.schedule(key, stage < 3 ? planted + step * (stage + 1) : undefined)
   }
 
@@ -90,41 +91,55 @@ export class Production {
     if (stack.id === 79) {
       if (id !== 1 && id !== 2 && id !== 29) return { error: 'Use the hoe on grass or dirt' }
       if (world.get(x, y + 1, z) !== 0) return { error: 'Clear the ground first' }
+      const next = w.pack.slice()
+      const broken = stack.wear + 1 >= durability(stack.id)
+      next[w.slot] = broken ? null : { ...stack, wear: stack.wear + 1 }
+      const found = rootAt(w.seed, hit)
+      if (found && add(next, found))
+        return { error: 'Make room for a ' + blocks[found].name.toLowerCase() }
       if (!world.set(x, y, z, 80)) return { error: 'Cannot till here' }
-      const broken = ++stack.wear >= durability(stack.id)
-      if (broken) w.pack[w.slot] = null
+      w.pack = next
       syncBelt(w)
-      return { id: 80, broken }
+      return { id: 80, broken, found }
     }
-    if (stack.id !== 78 || id !== 80) return { error: 'Use a hoe on grass or dirt first' }
+    const crop = cropForSeed(stack.id)
+    if (!crop || id !== 80) return { error: 'Use a hoe on grass or dirt first' }
     if (world.get(x, y + 1, z) !== 0) return { error: 'Clear the ground first' }
     const duration = watered(world.get, x, y, z) ? 30 : 60
-    if (!world.set(x, y + 1, z, 81)) return { error: 'Cannot plant here' }
+    if (!world.set(x, y + 1, z, crop.first)) return { error: 'Cannot plant here' }
     const key = chestKey({ x, y: y + 1, z })
     w.crops[key] = { planted: w.clock, duration }
+    if (crop.seed !== 78) w.crops[key].seed = crop.seed
     this.syncCrop(key)
     spend(w)
-    return { id: 81, duration }
+    return { id: crop.first, duration }
   }
 
   prompt(hit, selected) {
     const { id } = hit
-    if (isCrop(id)) {
+    const crop = cropForBlock(id)
+    if (crop) {
       const plant = this.w.crops[chestKey(hit)]
       if (!plant) return ''
-      if (id === 84) return 'Use · Harvest wheat'
+      if (id === crop.ripe) return 'Use · Harvest ' + crop.name
       const seconds = Math.ceil(plant.planted + plant.duration - this.w.clock)
-      return (plant.duration === 30 ? 'Watered wheat' : 'Wheat') + ' · ' + seconds + 's'
+      return (plant.duration === 30 ? 'Watered ' + crop.name : blocks[id].name) + ' · ' + seconds + 's'
     }
     if (id === 62 || id === 85) {
       const state = furnaceState(this.w, chestKey(hit))
       if (state?.ready) return 'Furnace · ' + state.ready + ' ready'
       if (state) return 'Furnace · ' + Math.ceil(state.remaining) + 's'
     }
-    if (id === 80) return selected === 78 ? 'Use · Plant wheat' : 'Farmland · Select wheat seeds'
+    if (id === 80) {
+      const seed = cropForSeed(selected)
+      return seed ? 'Use · Plant ' + seed.name : 'Farmland · Select seeds or vegetables'
+    }
     if (id === 25) return 'Break · Wheat seeds'
     if (id === 1 || id === 2 || id === 29) {
-      if (selected === 79) return 'Use · Till soil'
+      if (selected === 79) {
+        const found = rootAt(this.w.seed, hit)
+        return found ? 'Use · Dig up ' + blocks[found].name.toLowerCase() : 'Use · Till soil'
+      }
       if (selected === 78) return 'Use a wooden hoe first'
     }
     return ''

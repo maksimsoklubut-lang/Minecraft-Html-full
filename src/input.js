@@ -150,16 +150,19 @@ export function setupInput(canvas, callbacks) {
     e.preventDefault()
     if (action === 'inventory') return callbacks.inventory()
     if (action === 'flight') return callbacks.flight()
+    // On the first click after closing a panel the browser can already
+    // own the pointer before the queued pointerlockchange event arrives.
+    const pointerLock = document.pointerLockElement
     const p = {
       id: e.pointerId,
       action,
       control,
       x: e.clientX,
       y: e.clientY,
-      pending: !touch && !control && !locked
+      pending: !touch && !control && pointerLock !== canvas
     }
     pointers.set(p.id, p)
-    if (!locked) (control || canvas).setPointerCapture(e.pointerId)
+    if (!pointerLock) (control || canvas).setPointerCapture(e.pointerId)
     control?.classList.add('pressed')
     if (action === 'stick') updateStick(e)
     if (!p.pending && ['break', 'place', 'pick'].includes(action)) {
@@ -219,13 +222,14 @@ export function setupInput(canvas, callbacks) {
     locked = false
     if (document.pointerLockElement === canvas) document.exitPointerLock()
   }
-  function setSurvival(enabled) {
-    ui.querySelector('[data-action=place]').lastChild.nodeValue = enabled ? 'Use' : 'Place'
+  const useLabel = ui.querySelector('[data-action=place]').lastChild
+  function setUse(label) {
+    if (useLabel.nodeValue !== label) useLabel.nodeValue = label
   }
   const attackButton = ui.querySelector('[data-action=break]')
   function setAttack(enabled) {
     attackButton.lastChild.nodeValue = enabled ? 'Attack' : 'Break'
     attackButton.classList.toggle('attack', enabled)
   }
-  return { read, reset, lock, setSurvival, setAttack }
+  return { read, reset, lock, setUse, setAttack }
 }

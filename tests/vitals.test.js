@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Vitals, newVitals } from '../src/vitals.js'
+import { Vitals, newVitals, nutrition } from '../src/vitals.js'
 import { Player } from '../src/player.js'
 
 const floor = (x, y) => (y < 1 ? 1 : 0)
@@ -27,6 +27,32 @@ test('food restores hunger, rejects invalid items, and is capped at full', () =>
   assert.equal(state.hunger, 20)
   v.activity()
   assert.ok(state.hunger < 20)
+})
+
+test('nutrition matches actual hunger restored by vegetables and cooked food', () => {
+  for (const [id, points] of [
+    [86, 3],
+    [87, 1],
+    [88, 5],
+    [90, 8]
+  ]) {
+    const state = { ...newVitals(), hunger: 0 }
+    const v = new Vitals(state)
+    assert.equal(nutrition(id), points)
+    assert.ok(v.eat(id))
+    assert.equal(state.hunger, points)
+    state.hunger = 19.5
+    assert.ok(v.eat(id))
+    assert.equal(state.hunger, 20)
+    assert.equal(v.eat(id), false)
+  }
+  const state = { ...newVitals(), hunger: 4 }
+  const v = new Vitals(state)
+  for (const id of [89, 91, 94, '90', null]) {
+    assert.equal(nutrition(id), 0)
+    assert.equal(v.eat(id), false)
+  }
+  assert.equal(state.hunger, 4)
 })
 
 test('normal jumps are safe, sprinting and repeated jumps expend food', () => {

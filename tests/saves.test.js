@@ -219,12 +219,12 @@ test('imports reject invalid clocks, malformed timers and noncanonical positions
 })
 
 test('only Survival edits can contain farm blocks and timers must match their exact cells', () => {
-  for (const id of [80, 81, 82, 83, 84, 85]) {
+  for (const id of [80, 81, 82, 83, 84, 85, 91, 92, 93, 94, 95, 96, 97, 98]) {
     assert.throws(() => validateWorld({ ...world, edits: { '0,0': { 1: id } } }), /block type/)
     if (id !== 80)
       assert.throws(() => validateWorld({ ...survival, edits: { '0,0': { 1: id } } }), /block timer/)
   }
-  for (const id of [64, 78, 79, 86])
+  for (const id of [64, 78, 79, 86, 87, 88, 89, 90, 91.5, '95', 99])
     assert.throws(() => validateWorld({ ...survival, edits: { '0,0': { 1: id } } }), /block type/)
   for (const crops of [undefined, {}, { '-2,65,-17': farm.crops['-1,65,-17'] }])
     assert.throws(() => validateWorld({ ...farm, crops }), /block timer/)
@@ -240,6 +240,43 @@ test('only Survival edits can contain farm blocks and timers must match their ex
   }
 })
 
+test('each crop timer must match the crop family on farmland, with legacy wheat supported', () => {
+  const key = '-1,65,-17'
+  assert.deepEqual(validateWorld(farm), farm)
+  for (const [seed, first] of [
+    [78, 81],
+    [86, 91],
+    [87, 95]
+  ]) {
+    const saved = structuredClone(farm)
+    const plot = saved.edits['-1,-2']
+    saved.crops[key].seed = seed
+    for (let stage = 0; stage < 4; stage++) {
+      plot[16895] = first + stage
+      assert.deepEqual(validateWorld(saved), saved)
+    }
+    plot[16639] = 2
+    assert.throws(() => validateWorld(saved), /farmland/)
+    plot[16639] = 80
+    for (const bad of [undefined, null, String(seed), 78, 86, 87, 88, 90]) {
+      if (bad === seed || (seed === 78 && bad === undefined)) continue
+      saved.crops[key].seed = bad
+      assert.throws(() => validateWorld(saved), /crop seed/)
+    }
+  }
+})
+
+test('baked potatoes can wait in a furnace and raw ingredients cannot be queued as output', () => {
+  const saved = structuredClone(farm)
+  const batch = saved.furnaces['16,65,0']
+  batch.id = 88
+  assert.deepEqual(validateWorld(saved), saved)
+  for (const id of [86, 87, 89, 90]) {
+    batch.id = id
+    assert.throws(() => validateWorld(saved), /furnace contents/)
+  }
+})
+
 const ground = { x: -0.75, y: 66.125, z: 31.25 }
 const dropped = { ...ground, id: 79, count: 1, wear: 42, delay: 0.75 }
 const lost = {
@@ -249,6 +286,32 @@ const lost = {
     { id: 72, count: 1, wear: 250 }
   ]
 }
+
+test('vegetables, cooked food and bowls round-trip in every Survival storage location', () => {
+  const items = [86, 87, 88, 89, 90].map((id) => ({ id, count: 64, wear: 0 }))
+  const input = {
+    ...survival,
+    pack: [...items, ...Array(31).fill(null)],
+    hotbar: [...items.map((s) => s.id), 0, 0, 0, 0],
+    chests: { '-1,255,0': [...items, ...Array(22).fill(null)] },
+    drops: items.map((item) => ({ ...ground, ...item, delay: 0 })),
+    lostPacks: [{ ...ground, items }]
+  }
+  assert.deepEqual(validateWorld(JSON.parse(JSON.stringify(input))), input)
+  for (const id of [80, 84, 85, '86', 87.5, 91, 98, 99]) {
+    const bad = { id, count: 1, wear: 0 }
+    assert.throws(() => validateWorld({ ...input, hotbar: Array(9).fill(id) }), /hotbar items/)
+    for (const fields of [
+      { pack: [...input.pack.slice(0, 35), bad] },
+      { chests: { '-1,255,0': [bad, ...Array(26).fill(null)] } },
+      { lostPacks: [{ ...ground, items: [bad] }] },
+      { drops: [{ ...ground, ...bad, delay: 0 }] }
+    ])
+      assert.throws(() => validateWorld({ ...input, ...fields }), /item ID/)
+  }
+  for (const item of items)
+    assert.throws(() => validateWorld({ ...world, hotbar: Array(9).fill(item.id) }), /hotbar items/)
+})
 
 test('Survival imports preserve dropped tools, recovery packs and the death rule without sharing data', () => {
   const saved = { ...farm, keepInventory: false, drops: [dropped], lostPacks: [lost] }

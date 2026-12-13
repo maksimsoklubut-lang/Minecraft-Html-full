@@ -1,6 +1,7 @@
 // One in-flight job per worker. Rebuild the priority list on movement,
 // not each frame. Retain one data-only chunk around the visible radius.
 import * as T from '../vendor/three.js'
+import { isPlant } from './blocks.js'
 import { runJob } from './jobs.js'
 import { Lamps, LIGHT_LIMIT } from './lamps.js'
 import { installTiling } from './mesh.js'
@@ -143,7 +144,8 @@ export class World {
     const c = this.chunks.get(key(chunk(x), chunk(z)))
     if (!c?.data || y < 0 || y >= 256) return false
     const i = local(x, y, z)
-    if (c.data[i] === id) return false
+    const previous = c.data[i]
+    if (previous === id) return false
     c.data[i] = id
     this.lamps.edit(c, i, id)
     const edits = (this.record.edits[c.key] ??= {})
@@ -153,11 +155,24 @@ export class World {
       this.setDepth(true)
     }
     this.dirty.add(c)
-    for (const [a, b] of neighbors) {
-      const other = this.chunks.get(key(chunk(x + a), chunk(z + b)))
-      if (other?.data) this.dirty.add(other)
+    // Growth changes only a plant's own quads. It neither obscures faces
+    // nor alters the skylight sampled across a chunk boundary.
+    if (!(isPlant(previous) && isPlant(id))) {
+      for (const [a, b] of neighbors) {
+        const other = this.chunks.get(key(chunk(x + a), chunk(z + b)))
+        if (other?.data) this.dirty.add(other)
+      }
     }
-    this.pump()
+    // Workers copy voxel data at dispatch. Coalesce edits from the same
+    // tick before sending them. Local jobs already wait for a timer.
+    if (this.local) this.pump()
+    else if (!this.pendingEdits) {
+      this.pendingEdits = true
+      queueMicrotask(() => {
+        this.pendingEdits = false
+        this.pump()
+      })
+    }
     return true
   }
   removeMeshes(c) {

@@ -3,8 +3,46 @@ import { blocks, icon } from './blocks.js'
 import { amount, canCraft, craft, recipes } from './items.js'
 import { canQueue, collect, enqueue, furnaceState, SECONDS } from './furnace.js'
 import { moveStack, syncBelt } from './survival.js'
+import { nutrition } from './vitals.js'
 
 const titles = { hand: 'Inventory', table: 'Crafting Table', furnace: 'Furnace', chest: 'Chest' }
+
+// Some touch browsers omit click for a quick tap immediately after this
+// panel opens or rotates. Activate once on release, leaving drags to scroll.
+function recipeTaps(list) {
+  let tap = null
+  list.addEventListener(
+    'touchstart',
+    (e) => {
+      const button = e.target.closest('button')
+      const { clientX: x, clientY: y } = e.changedTouches[0]
+      tap = button && e.touches.length === 1 ? { button, x, y } : null
+    },
+    { passive: true }
+  )
+  const cancel = () => {
+    tap = null
+  }
+  list.addEventListener('pointercancel', cancel)
+  list.addEventListener('touchcancel', cancel)
+  list.addEventListener(
+    'touchend',
+    (e) => {
+      const start = tap
+      cancel()
+      if (!start || !e.cancelable || e.touches.length) return
+      const { clientX: x, clientY: y } = e.changedTouches[0]
+      if (
+        Math.hypot(x - start.x, y - start.y) > 10 ||
+        !start.button.contains(document.elementFromPoint(x, y))
+      )
+        return
+      e.preventDefault()
+      start.button.click()
+    },
+    { passive: false }
+  )
+}
 
 const furnacePanel = `
   <div id="smelter">
@@ -79,7 +117,7 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange, o
   $('craftNote').textContent = chest
     ? 'Move a stack between the chest and your backpack.'
     : smelting
-      ? 'Choose a recipe and fuel to start smelting.'
+      ? 'Choose a recipe to bake or smelt.'
       : station === 'table'
         ? 'Select a recipe to craft it.'
         : 'Place and use a crafting table for tools.'
@@ -201,7 +239,12 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange, o
     $('craftNote').hidden = canDrop
     if (canDrop) $('dropStack').disabled = source.count === 1
     $('pickNote').textContent = source
-      ? blocks[source.id].name + ' × ' + source.count + ' · Select a destination'
+      ? blocks[source.id].name +
+        ' × ' +
+        source.count +
+        (nutrition(source.id)
+          ? ' · +' + nutrition(source.id) + ' hunger each'
+          : ' · Select a destination')
       : 'Select a stack, then a destination.'
     if (chest) grid($('chestGrid'), chest, 0, 27)
     else if (updateRecipes) showRecipes()
@@ -226,7 +269,10 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange, o
         : SECONDS + 's per item'
       if (state && last === undefined) $('craftNote').textContent = 'Collect all to switch items.'
       if (ready && !pending && last?.pending)
-        $('craftNote').textContent = 'Smelting complete. Collect your items.'
+        $('craftNote').textContent =
+          id === 88
+            ? 'Baking complete. Collect your potatoes.'
+            : 'Smelting complete. Collect your items.'
     }
     if (Math.ceil(remaining) !== Math.ceil(last?.remaining))
       $('smeltTime').textContent = pending ? Math.ceil(remaining) + 's' : ''
@@ -256,7 +302,10 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange, o
       refresh()
     }
   }
-  if (!chest) $('recipeSearch').oninput = showRecipes
+  if (!chest) {
+    recipeTaps($('recipes'))
+    $('recipeSearch').oninput = showRecipes
+  }
   refresh()
   if (smelting) return updateFurnace
 }

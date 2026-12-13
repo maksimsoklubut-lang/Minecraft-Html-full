@@ -169,12 +169,12 @@ export function controls(done) {
   ]
   modal(
     'How to Play',
-    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><p>Craft a wooden hoe at a table. Use it on grass or dirt and plant wheat seeds. Get seeds from tall grass or craft them from wheat. Water within four blocks halves the growing time. Use ripe wheat to harvest.</p><p>Choose a furnace recipe to start smelting. Return to the furnace and press Collect for finished items.</p><p>In Inventory, select a stack to drop one item or the whole stack. Walk over items to pick them up. Turn off Keep items on death to leave your backpack where you fall. Follow the gold arrow to recover it.</p><div class="keylist">' +
+    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><p>Craft a wooden hoe at a table. Aim it at grass and watch for carrots or potatoes. Till grass or dirt, then plant a vegetable or wheat seeds. Break tall grass for seeds. Crops grow in 60 seconds, or 30 with water within four blocks. Use a ripe crop to harvest it.</p><p>Choose a furnace recipe to bake potatoes or smelt ore. Press Collect to take finished items. Combine a baked potato, a carrot and a bowl in Inventory to make stew. You get the bowl back after eating.</p><p>In Inventory, select a stack to drop one item or the whole stack. Walk over items to pick them up. Turn off Keep items on death to leave your backpack where you fall. Follow the gold arrow to recover it.</p><div class="keylist">' +
       pairs
         .flat()
         .map((text) => '<span>' + text + '</span>')
         .join('') +
-      '</div><p>On touchscreens, drag to look and use the stick to move. Select food and press Use to eat. Hold Down to place against a workstation. In Creative, use Fly, Jump and Down.</p>' +
+      '</div><p>On touchscreens, drag to look and use the stick to move. Select food and aim away from crops and stations to eat. Hold Down to place against a workstation. In Creative, use Fly, Jump and Down.</p>' +
       returnButton,
     done
   )
@@ -259,7 +259,7 @@ export function bindMenu(start) {
       }
       $('deathRule').hidden = mode !== 'survival'
       $('description').textContent = farm
-        ? 'Harvest wheat and smelt iron by the lake.'
+        ? 'Grow vegetables and bake potatoes by the lake.'
         : mode === 'survival' && $('startTime').selectedIndex === 1 && settings.hostiles
           ? 'Face Dusklings at night. Place Glowstone for protection.'
           : mode === 'survival'
