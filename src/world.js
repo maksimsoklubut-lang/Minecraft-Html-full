@@ -4,6 +4,7 @@ import * as T from '../vendor/three.js'
 import { isPlant } from './blocks.js'
 import { runJob } from './jobs.js'
 import { Lamps, LIGHT_LIMIT } from './lamps.js'
+import { editRoof, roofAt } from './roofs.js'
 import { installTiling } from './mesh.js'
 
 function geometry({ position, color, uv, index }) {
@@ -140,6 +141,7 @@ export class World {
     if (y >= 256) return 0
     return this.chunks.get(key(chunk(x), chunk(z)))?.data?.[local(x, y, z)] ?? -1
   }
+  roof = (x, z) => roofAt(this.chunks, x, z)
   set(x, y, z, id) {
     const c = this.chunks.get(key(chunk(x), chunk(z)))
     if (!c?.data || y < 0 || y >= 256) return false
@@ -147,6 +149,7 @@ export class World {
     const previous = c.data[i]
     if (previous === id) return false
     c.data[i] = id
+    editRoof(c, i, id)
     this.lamps.edit(c, i, id)
     const edits = (this.record.edits[c.key] ??= {})
     edits[i] = id
@@ -193,6 +196,7 @@ export class World {
     }
   }
   move(x, z, radius, eyeY = 80) {
+    if (this.disposed) return
     const below = eyeY <= 62
     x = chunk(x)
     z = chunk(z)
@@ -309,6 +313,9 @@ export class World {
     clearTimeout(this.sliceTimer)
     this.stopWorkers()
     for (const c of this.chunks.values()) this.removeMeshes(c)
+    this.chunks.clear()
+    this.dirty.clear()
+    this.queue.length = 0
     this.lamps.clear()
     this.solid.dispose()
     this.water.dispose()

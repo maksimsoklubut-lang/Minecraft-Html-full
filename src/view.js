@@ -2,6 +2,7 @@ import { asset } from './files.js'
 import * as T from '../vendor/three.js'
 import { blocks } from './blocks.js'
 import { LootView } from './loot-view.js'
+import { WeatherView } from './weather-view.js'
 import { World } from './world.js'
 
 // The sky is a single draw. Work in rays rather than screen space so the
@@ -15,6 +16,8 @@ function skyDome() {
       sun: { value: new T.Vector3() },
       light: { value: 1 },
       clock: { value: 0 },
+      rain: { value: 0 },
+      snow: { value: 0 },
       clouds: { value: true }
     },
     vertexShader: `
@@ -27,16 +30,16 @@ function skyDome() {
     fragmentShader: `
       varying vec3 ray;
       uniform vec3 horizon, sun;
-      uniform float light, clock;
+      uniform float light, clock, rain, snow;
       uniform bool clouds;
       float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
         q+=dot(q,q.yzx+33.33);
         return fract((q.x+q.y)*q.z);
       }
-      float cloud(vec2 p){
+      vec2 cloud(vec2 p){
         vec2 i=floor(p);
-        return step(.885,hash(floor(i/vec2(6.,4.))))+step(.92,hash(floor((i+2.)/vec2(5.,3.))));
+        return vec2(hash(floor(i/vec2(6.,4.))),hash(floor((i+2.)/vec2(5.,3.))));
       }
       void main(){
         vec3 d=normalize(ray);
@@ -56,12 +59,27 @@ function skyDome() {
           if(size<.057)c+=.22;
           if(size<.044)c=light>.4?vec3(1.,1.,.83):vec3(.73,.85,1.);
         }
+        // Reuse the two layers of cloud noise to shade the unbroken
+        // cloud ceiling. A soft patch of light tracks the hidden sun.
+        float cover = rain + snow;
+        if(cover>0.){
+          float halo=pow(max(0.,dot(d,body)),10.);
+          vec3 overcast=horizon*(1.-h*(.32+.34*rain));
+          overcast+=vec3(1.,.94,.83)*halo*(.02+.14*light);
+          c=mix(c,overcast,cover);
+        }
         if(clouds && d.y>.035){
           vec2 uv=d.xz*9./d.y + vec2(clock*.14+12.,-17.);
-          float upper=cloud(uv*.93),base=cloud(uv);
+          vec2 upper=cloud(uv*.93),base=cloud(uv);
           vec3 color=mix(vec3(.038,.05,.101),vec3(1.,.992,.94),light);
-          if(base>0.)color*=vec3(.79,.88,1.);
-          if(max(upper,base)>0.)c=mix(c,color,smoothstep(.04,.19,d.y)*.9);
+          float fade=smoothstep(.04,.19,d.y);
+          vec2 edge=vec2(.885,.92);
+          if(any(greaterThanEqual(base,edge)))color*=vec3(.79,.88,1.);
+          if(any(greaterThanEqual(max(upper,base),edge)))c=mix(c,color,fade*.9*(1.-cover));
+          if(cover>0.){
+            float layer = dot(base+upper,vec2(.29,.21));
+            c*=1.+cover*fade*(layer-.5)*(.28+.29*rain);
+          }
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -84,6 +102,7 @@ export class View {
     this.scene = new T.Scene()
     this.camera = new T.PerspectiveCamera(70, 1, 0.04, 600)
     this.sky = skyDome()
+    this.overcast = new T.Color()
     this.scene.add(this.sky)
     this.scene.fog = new T.Fog(0xbee9ff, 45, 95)
     this.atlas = new T.TextureLoader().load(asset('atlas.png'))
@@ -151,6 +170,7 @@ export class View {
   }
   load(record, onError) {
     this.chips.visible = false
+    this.precipitation?.update(null)
     this.loot?.update([])
     this.world?.dispose()
     this.target.visible = false
@@ -165,7 +185,7 @@ export class View {
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
   }
-  draw(player, hit, time, clock, radius, clouds, mobs = empty, loot = empty) {
+  draw(player, hit, time, clock, radius, clouds, mobs = empty, loot = empty, weather = null) {
     const { camera, scene, sky, renderer, world, target } = this
     camera.position.set(player.x, player.eyeY, player.z)
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
@@ -180,15 +200,30 @@ export class View {
     uniforms.light.value = daylight
     uniforms.clock.value = clock
     uniforms.clouds.value = clouds
+    const rain = player.underwater ? 0 : (weather?.rain ?? 0)
+    const snow = player.underwater ? 0 : (weather?.snow ?? 0)
+    uniforms.rain.value = rain
+    uniforms.snow.value = snow
     const fog = scene.fog
     fog.color.setRGB(
       0.026 + 0.53 * daylight + 0.44 * dusk,
       0.043 + 0.77 * daylight - 0.13 * dusk,
       0.139 + 0.86 * daylight - 0.32 * dusk
     )
+    if (rain)
+      fog.color.lerp(
+        this.overcast.setRGB(0.022 + 0.28 * daylight, 0.035 + 0.37 * daylight, 0.083 + 0.44 * daylight),
+        rain
+      )
+    if (snow)
+      fog.color.lerp(
+        this.overcast.setRGB(0.062 + 0.62 * daylight, 0.088 + 0.71 * daylight, 0.16 + 0.77 * daylight),
+        snow
+      )
     uniforms.horizon.value.copy(fog.color)
-    fog.near = radius * 4.8
-    fog.far = radius * 16
+    const visibility = 1 - 0.3 * rain - 0.45 * snow
+    fog.near = radius * 4.8 * visibility
+    fog.far = radius * 16 * visibility
     sky.visible = !player.underwater
     if (player.underwater) {
       fog.near = 0.1
@@ -201,6 +236,13 @@ export class View {
       0.23 + 0.84 * daylight,
       0.42 + 0.61 * daylight - 0.12 * dusk
     )
+    if (rain || snow) {
+      // Tint the outdoor light before the terrain shader adds local lamps.
+      const shade = 0.5 + 0.5 * daylight
+      world.solid.color.r *= 1 - shade * (0.42 * rain + 0.2 * snow)
+      world.solid.color.g *= 1 - shade * (0.34 * rain + 0.13 * snow)
+      world.solid.color.b *= 1 - shade * (0.19 * rain + 0.03 * snow)
+    }
     world.water.color.copy(world.solid.color)
     world.waterFrame.value = Math.floor(clock * 10) % 32
     const sources = world.lamps.nearest(player.x, player.eyeY, player.z)
@@ -214,6 +256,9 @@ export class View {
     this.animateChips(clock)
     if (loot.length) this.loot ??= new LootView(scene, this.atlas)
     this.loot?.update(loot, clock, camera, daylight)
+    const falling = (rain || snow) && weather.count ? weather : null
+    if (falling) this.precipitation ??= new WeatherView(scene, falling.particles.length / 5)
+    this.precipitation?.update(falling, camera, daylight, renderer.domElement.height)
     renderer.render(scene, camera)
     return daylight
   }

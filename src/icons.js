@@ -18,3 +18,21 @@ export function glyph(name) {
     '"/></svg>'
   )
 }
+
+const sun =
+  '<path fill="#ffb747" d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/><path fill="#fff485" d="M6 5h4v1h1v3h-1v1H6V9H5V6h1z"/>'
+const cloud =
+  '<path fill="#b5c8de" d="M1 6h2V4h3V2h5v2h2v2h2v1h1v3H0V7h1z"/><path fill="#edf6ff" d="M1 7h2V5h4V3h3v1h2v2h2v2H1z"/>'
+const weatherArt = {
+  auto: sun + '<g transform="translate(0 6)">' + cloud + '</g>',
+  clear: sun,
+  rain: cloud + '<path fill="#73ccff" d="M2 11h2v4H2zM7 12h2v4H7zM12 11h2v4h-2z"/>',
+  snow: '<path fill="#c1efff" d="M7 0h2v3h2v2H9v2h2V5h2V3h2v2h-2v2h3v2h-3v2h2v2h-2v-2h-2V9H9v2h2v2H9v3H7v-3H5v-2h2V9H5v2H3v2H1v-2h2V9H0V7h3V5H1V3h2v2h2v2h2V5H5V3h2z"/><path fill="white" d="M6 6h4v4H6z"/>'
+}
+export function weatherIcon(mode) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 16 16" shape-rendering="crispEdges">' +
+    weatherArt[mode] +
+    '</svg>'
+  )
+}

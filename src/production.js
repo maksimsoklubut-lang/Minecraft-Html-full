@@ -17,9 +17,12 @@ function watered(get, x, y, z) {
 }
 
 export class Production {
-  constructor(w, world) {
+  constructor(w, world, weather = null) {
     this.w = w
     this.world = world
+    this.weather = weather
+    this.dry = new Set()
+    this.waterIn = 0
     w.clock ??= 0
     w.crops ??= {}
     w.furnaces ??= {}
@@ -46,8 +49,10 @@ export class Production {
   }
 
   schedule(key, deadline) {
-    if (deadline === undefined) this.waiting.delete(key)
-    else {
+    if (deadline === undefined) {
+      this.waiting.delete(key)
+      this.dry.delete(key)
+    } else {
       this.waiting.set(key, deadline)
       this.next = Math.min(this.next, deadline)
     }
@@ -59,7 +64,38 @@ export class Production {
     let stage = 0
     while (stage < 3 && planted + step * (stage + 1) <= this.w.clock) stage++
     this.write(key, cropForSeed(seed).first + stage)
+    if (stage < 3 && duration === 60) this.dry.add(key)
+    else this.dry.delete(key)
     this.schedule(key, stage < 3 ? planted + step * (stage + 1) : undefined)
+  }
+
+  // Watch only unfinished dry plots, in small batches. Roof lookups
+  // never load terrain. A field left behind can catch rain on return.
+  waterCrops(seconds) {
+    if (!this.dry.size || !this.weather?.canWater) return
+    this.waterIn -= seconds
+    if (this.waterIn > 0) return
+    this.waterIn = 0.25
+    this.plots ??= this.dry.values()
+    for (let i = 0; i < 64; i++) {
+      const { value: key, done } = this.plots.next()
+      if (done) {
+        this.plots = null
+        break
+      }
+      const plant = this.w.crops[key]
+      if (!plant) {
+        this.schedule(key)
+        continue
+      }
+      if (this.w.clock >= plant.planted + plant.duration) continue
+      const [x, y, z] = key.split(',').map(Number)
+      if (!this.weather.waters(x, y, z)) continue
+      // Halve remaining time, maintaining the exact growth fraction.
+      plant.planted = (this.w.clock + plant.planted) / 2
+      plant.duration = 30
+      this.syncCrop(key)
+    }
   }
 
   syncFurnace(key) {
@@ -71,6 +107,7 @@ export class Production {
   advance(seconds) {
     const w = this.w
     w.clock += seconds
+    this.waterCrops(seconds)
     // Only unfinished work has a deadline. Idle frames cost one comparison.
     if (w.clock < this.next) return
     this.next = Infinity
@@ -105,7 +142,7 @@ export class Production {
     const crop = cropForSeed(stack.id)
     if (!crop || id !== 80) return { error: 'Use a hoe on grass or dirt first' }
     if (world.get(x, y + 1, z) !== 0) return { error: 'Clear the ground first' }
-    const duration = watered(world.get, x, y, z) ? 30 : 60
+    const duration = this.weather?.waters(x, y + 1, z) || watered(world.get, x, y, z) ? 30 : 60
     if (!world.set(x, y + 1, z, crop.first)) return { error: 'Cannot plant here' }
     const key = chestKey({ x, y: y + 1, z })
     w.crops[key] = { planted: w.clock, duration }

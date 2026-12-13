@@ -33,6 +33,7 @@ SOUNDS = {
     'till': 'item/hoe/till1',
     'hurt': 'damage/hit1',
     'splash': 'liquid/splash',
+    'rain': 'ambient/weather/rain1',
     'swim': 'liquid/swim1',
     'glass': 'random/glass1',
 }

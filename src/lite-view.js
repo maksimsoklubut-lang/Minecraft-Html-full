@@ -3,6 +3,7 @@ import { LiteWorld } from './lite-world.js'
 import { LIGHT_RADIUS } from './lamps.js'
 import { DuskLite } from './dusk-lite.js'
 import { LootLite } from './loot-lite.js'
+import { drawWeather } from './weather-lite.js'
 
 // Compatibility renderer for mobile file viewers with no WebGL. Each ray
 // steps between voxel faces. Keep the hot loop allocation-free, sampling
@@ -43,7 +44,7 @@ export class LiteView {
     this.canvas.height = h
     this.image = this.ctx.createImageData(w, h)
   }
-  draw(player, hit, time, clock, radius, clouds, mobs = empty, loot = empty) {
+  draw(player, hit, time, clock, radius, clouds, mobs = empty, loot = empty, weather = null) {
     const { width: w, height: h, data } = this.image
     const { grid, x: cx, z: cz } = this.world,
       tex = this.texture
@@ -56,10 +57,22 @@ export class LiteView {
       q = Math.cos(player.pitch)
     const light = clamp(0.55 + Math.sin(time * 2 * Math.PI) * 2)
     const underwater = player.underwater
-    const range = underwater ? 12 : 32
-    const fogR = underwater ? 34 : 39 + 155 * light
-    const fogG = underwater ? 87 : 52 + 178 * light
-    const fogB = underwater ? 154 : 92 + 163 * light
+    const rain = underwater ? 0 : (weather?.rain ?? 0)
+    const snow = underwater ? 0 : (weather?.snow ?? 0)
+    const cover = rain + snow
+    const falling = cover > 0 && weather.count > 0
+    // Cooler light in rain and a pale, shorter horizon in snow. Keep the
+    // daylight clock independent of weather and leave lamps emissive.
+    const range = underwater ? 12 : 32 - rain * 9.6 - snow * 14.4
+    const ambient = 0.4 + 0.6 * light - rain * (0.025 + 0.16 * light) + snow * (0.05 - 0.12 * light)
+    const fogR = underwater ? 34 : 39 + 155 * light - rain * (8 + 35 * light) + snow * 17
+    const fogG = underwater ? 87 : 52 + 178 * light - rain * (8 + 43 * light) + snow * (20 - 24 * light)
+    const fogB = underwater
+      ? 154
+      : 92 + 163 * light - rain * (18 + 35 * light) + snow * (17 - 32 * light)
+    const skyR = (24 + 99 * light) * (1 - 0.54 * rain - 0.69 * snow)
+    const skyG = (34 + 43 * light) * (1 - 0.36 * rain - 0.59 * snow)
+    const skyB = 17 + rain * (18 + 8 * light) + snow * 5
     const frame = 224 + (floor(clock * 10) % 32)
     if (mobs.length) {
       this.dusk ??= new DuskLite()
@@ -69,11 +82,12 @@ export class LiteView {
     const mobDepth = mobs.length && this.dusk.prepare(mobs, player, this.image, this.focal, range)
     const lootVisible =
       loot.length && this.loot.prepare(loot, player, this.image, this.focal, range, clock)
-    // Both passes use the terrain's inverse depth. Skip the per-pixel
-    // stores entirely when no mobs or drops are in the camera frustum.
+    // Skip inverse-depth stores entirely on clear frames with no
+    // visible mobs or drops. Weather reuses the same depth buffer.
     if (mobDepth) this.depth = mobDepth
-    else if (lootVisible && this.depth?.length !== w * h) this.depth = new Float32Array(w * h)
-    const depth = (mobDepth || lootVisible) && this.depth
+    else if ((lootVisible || falling) && this.depth?.length !== w * h)
+      this.depth = new Float32Array(w * h)
+    const depth = (mobDepth || lootVisible || falling) && this.depth
     const ceiling = this.world.ceiling ?? 255
     const offset = 12 - cx - 5 * cz
     const lights = this.world.lamps.nearest(ox, oy, oz)
@@ -181,7 +195,7 @@ export class LiteView {
             // root of the strength and tint from the linear WebGL shader.
             glow = (1 - nearest / radius2) * (0.54 + 0.46 * shade)
           }
-          if (id !== 32 && id !== 43 && id !== 85) shade *= 0.4 + 0.6 * light
+          if (id !== 32 && id !== 43 && id !== 85) shade *= ambient
           const fog = clamp((t / range - 0.48) / 0.52)
           shade *= 1 - fog
           glow *= 1 - fog
@@ -193,15 +207,16 @@ export class LiteView {
         }
         if (!painted) {
           let blue = underwater ? 0 : clamp(dy * 1.7)
-          if (
-            clouds &&
-            dy > 0.1 &&
-            ((floor((dx * 3) / dy + clock * 0.05) * 17 + floor((dz * 4) / dy) * 23) & 7) < 2
-          )
-            blue = -0.35
-          data[out++] = fogR - blue * (24 + 99 * light)
-          data[out++] = fogG - blue * (34 + 43 * light)
-          data[out++] = fogB - blue * 17
+          if (clouds && dy > 0.1) {
+            if (((floor((dx * 3) / dy + clock * 0.05) * 17 + floor((dz * 4) / dy) * 23) & 7) < 2)
+              blue = -0.35 + cover * (blue + 0.65)
+            // A second, slower bank softens the regular cloud pattern.
+            if (cover && ((floor((dx * 5) / dy + clock * 0.03) * 13 + floor((dz * 3) / dy) * 5) & 7) < 4)
+              blue -= cover * 0.22
+          }
+          data[out++] = fogR - blue * skyR
+          data[out++] = fogG - blue * skyG
+          data[out++] = fogB - blue * skyB
         }
         // The DDA measures distance along a unit ray. Its projection onto the
         // camera's forward axis is t * inv. Sky has zero inverse depth.
@@ -211,6 +226,7 @@ export class LiteView {
     }
     if (mobDepth) this.dusk.draw(clock, fogR, fogG, fogB)
     if (lootVisible) this.loot.draw(depth, fogR, fogG, fogB)
+    if (falling) drawWeather(weather, player, this.image, this.focal, depth, light)
     this.ctx.putImageData(this.image, 0, 0)
     return light
   }

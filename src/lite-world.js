@@ -1,4 +1,5 @@
 import { Lamps } from './lamps.js'
+import { editRoof, roofAt } from './roofs.js'
 import { generate } from './terrain.js'
 
 const chunk = (n) => Math.floor(n / 16)
@@ -33,6 +34,8 @@ export class LiteWorld {
     return this.grid[u + v * 5]?.[local(x, y, z)] ?? -1
   }
 
+  roof = (x, z) => roofAt(this.chunks, x, z)
+
   set(x, y, z, id) {
     if (y < 0 || y >= 256) return false
     const key = chunk(x) + ',' + chunk(z)
@@ -41,6 +44,7 @@ export class LiteWorld {
     const i = local(x, y, z)
     if (!data || data[i] === id) return false
     data[i] = id
+    editRoof(c, i, id)
     this.lamps.edit(c, i, id)
     if (id && y > c.ceiling) {
       c.ceiling = y

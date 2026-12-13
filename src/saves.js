@@ -3,6 +3,7 @@ import { cropForBlock } from './crops.js'
 import { DROP_LIMIT, PACK_LIMIT } from './loot.js'
 import { durability } from './items.js'
 import { validFurnace } from './furnace.js'
+import { weatherModes, weatherPeriod } from './weather.js'
 
 // The world picker only reads the small metadata store. Both stores always
 // change together so a failed save can't leave a broken entry in the picker.
@@ -304,6 +305,13 @@ export function validateWorld(record) {
     edits
   }
   if (record.mode !== undefined) clean.mode = mode
+  if (record.weather !== undefined) {
+    check(plain(record.weather), 'weather')
+    const { mode, time } = record.weather
+    check(weatherModes.includes(mode), 'weather mode')
+    check(Number.isFinite(time) && time >= 0 && time < weatherPeriod, 'weather time')
+    clean.weather = { mode, time }
+  }
   if (mode === 'survival') Object.assign(clean, survivalData(record, edits))
   return clean
 }

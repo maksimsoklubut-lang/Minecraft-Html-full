@@ -15,7 +15,8 @@ import { DuskView } from './src/dusk-view.js'
 import { Wildlife } from './src/wildlife.js'
 import { blocks, icon, atlasReady, isCrop, isPlant } from './src/blocks.js'
 import { setupInput } from './src/input.js'
-import { play, chime } from './src/audio.js'
+import { play, chime, setRain } from './src/audio.js'
+import { Weather, forecast } from './src/weather.js'
 import { saveWorld } from './src/saves.js'
 import {
   $,
@@ -26,6 +27,8 @@ import {
   escapeMenu,
   settings,
   options,
+  setCompatibility,
+  weatherReport,
   controls,
   inventory,
   modeName,
@@ -34,7 +37,7 @@ import {
 } from './src/menu.js'
 
 const canvas = $('game')
-let view, world, record, player, animals, night, duskView
+let view, world, record, player, animals, night, duskView, weather
 let webView,
   liteView,
   graphicsFailed = false
@@ -46,7 +49,6 @@ function selectView() {
         throw Error('WebGL 2 is unavailable')
       }
       webView ??= new View(canvas)
-      if (liteView) liteView.canvas.hidden = true
       return webView
     } catch (error) {
       graphicsFailed = true
@@ -54,7 +56,6 @@ function selectView() {
     }
   }
   liteView ??= new LiteView(canvas)
-  liteView.canvas.hidden = false
   return liteView
 }
 let mode = 'title',
@@ -174,7 +175,10 @@ function finishBreak(hit) {
     if (error) return itemLabel(error)
     vitals.activity()
     slot(record.slot, true)
-    if (isCrop(id)) harvested = true
+    if (isCrop(id)) {
+      harvested = true
+      production.schedule(chestKey(hit))
+    }
     if (dropped) itemLabel('Backpack full · Items on ground')
     else if (id === 84) itemLabel('+1 Wheat · +2 Wheat Seeds')
     else if (ripeCrop(id)) itemLabel('+3 ' + blocks[id].name)
@@ -321,7 +325,8 @@ function sample(dt) {
       Math.round(fps) + ' FPS   ' + (1000 / fps).toFixed(1) + ' ms   ' + Math.round(scale * 100) + '%',
       renderer + '   ' + world.chunks.size + ' chunks',
       'XYZ ' + xyz,
-      'Seed ' + record.seed
+      'Seed ' + record.seed,
+      'Weather ' + forecast(record, player.y).kind + ' · ' + weather.count + ' particles'
     ].join('\n')
   }
   // Hysteresis prevents resize thrashing. Skip samples while streaming
@@ -430,6 +435,7 @@ function frame(now) {
   if (settings.dayCycle) record.time = (record.time + step / 1200) % 1
   const controls = input.read()
   if (vitals && record.vitals.hunger <= 6) controls.sprint = false
+  weather.advance(Math.min(1, dt))
   production?.advance(Math.min(1, dt))
   player.tick(step, controls, world.get, play)
   let hit = target()
@@ -461,6 +467,8 @@ function frame(now) {
     if ($('prompt').textContent !== prompt) $('prompt').textContent = prompt
   }
   world.move(player.x, player.z, settings.distance, player.eyeY)
+  weather.update(player, settings.particles)
+  setRain(weather.volume)
   animals?.update(step, player, world.get, light)
   if (night?.mobs.length && !view.lite) duskView ??= new DuskView(view.scene)
   duskView?.update(night.mobs, elapsed)
@@ -472,12 +480,14 @@ function frame(now) {
     settings.distance,
     settings.clouds,
     night?.mobs,
-    ground?.visible
+    ground?.visible,
+    weather
   )
   frameId = requestAnimationFrame(frame)
 }
 function resume() {
   clearInterval(furnaceTimer)
+  weather.advance(0)
   close()
   mode = 'game'
   $('hud').hidden = false
@@ -485,6 +495,7 @@ function resume() {
   input.setUse(vitals ? 'Use' : 'Place')
   meters(vitals ? record.vitals : null)
   $('home').hidden = true
+  if (liteView) liteView.canvas.hidden = view !== liteView
   canvas.hidden = false
   if (!view.lite && settings.animals && !animals)
     animals = new Wildlife(view.scene, record.seed, record.flat)
@@ -502,6 +513,7 @@ function resume() {
   frameId = requestAnimationFrame(frame)
 }
 function stop(next) {
+  setRain(0)
   clearInterval(furnaceTimer)
   mode = next
   cancelAnimationFrame(frameId)
@@ -611,12 +623,69 @@ function quit() {
   duskView = night = null
   encounterHud(null)
   world?.dispose()
-  world = record = player = vitals = production = ground = null
+  world = record = player = vitals = production = ground = weather = null
   meters(null)
   if (view) view.world = null
   close()
   $('home').hidden = false
   canvas.hidden = true
+}
+// Prepare the new renderer while the simulation is paused. Keep the old
+// chunks until the switch succeeds, even when browser storage is blocked.
+function applyGraphics() {
+  scale = settings.scale / 100
+  if (!!view.lite === (settings.compatibility || graphicsFailed)) return pause()
+  let next, candidate
+  const failed = (error) => {
+    if (mode !== 'switching') return
+    console.warn('Graphics switch failed', error)
+    candidate?.dispose()
+    if (next && next !== view) next.world = null
+    setCompatibility(!!view.lite)
+    mode = 'pause'
+    pause()
+    notify('Could not switch graphics. Your world is still open.')
+  }
+  mode = 'switching'
+  modal('Switching graphics', '<progress id="progress" max="1" value="0"></progress>', null)
+  try {
+    next = selectView()
+    if (next === view) {
+      mode = 'pause'
+      pause()
+      notify('WebGL 2 unavailable · Compatibility mode is active')
+      return
+    }
+    if (next.lite) next.canvas.hidden = true
+    next.resize(scale, settings.fov)
+    candidate = next.load(record, failed)
+    candidate.move(player.x, player.z, settings.distance, player.eyeY)
+  } catch (error) {
+    return failed(error)
+  }
+  function ready() {
+    if (mode !== 'switching') return
+    const progress = candidate.progress()
+    $('progress').value = progress
+    if (progress < 1) return requestAnimationFrame(ready)
+    candidate.onError = world.onError
+    animals?.dispose()
+    animals = null
+    duskView?.dispose()
+    duskView = null
+    world.dispose()
+    view.world = null
+    view = next
+    world = candidate
+    weather = new Weather(record, world, view.lite)
+    if (vitals) {
+      production.world = ground.world = night.world = world
+      production.weather = weather
+    }
+    mode = 'pause'
+    pause()
+  }
+  ready()
 }
 function pause() {
   if (!active() && mode !== 'pause') return
@@ -625,6 +694,7 @@ function pause() {
   modal(
     'Game Paused',
     `<p id="worldTitle"></p>
+    ${weatherReport(forecast(record, player.y))}
     <button class="btn green" id="resume">Resume</button>
     <button class="btn" id="bag">Inventory</button>
     <div class="row"><button class="btn" id="prefs">Settings</button><button class="btn" id="guide">Controls</button></div>
@@ -634,15 +704,7 @@ function pause() {
   $('worldTitle').textContent = record.name + ' · ' + modeName(record)
   $('resume').onclick = resume
   $('bag').onclick = () => bag()
-  $('prefs').onclick = () =>
-    options(
-      () => {
-        scale = settings.scale / 100
-        pause()
-      },
-      false,
-      record
-    )
+  $('prefs').onclick = () => options(applyGraphics, record, graphicsFailed)
   $('guide').onclick = () => controls(pause)
   $('exit').onclick = () => saveAndQuit(pause)
 }
@@ -701,8 +763,9 @@ async function start(data) {
     resize()
     world = view.load(record, fail)
     player = new Player(record.player || safeSpawn(record))
+    weather = new Weather(record, world, view.lite)
     if (record.mode === 'survival') {
-      production = new Production(record, world)
+      production = new Production(record, world, weather)
       ground = new GroundItems(record, world)
       vitals = new Vitals(record.vitals)
       night = new Night(record, world)

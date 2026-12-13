@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0 — Weather
+
+- Added **Auto**, **Clear**, **Rain** and **Snow** in New World and Pause → Settings. Auto follows the world seed and turns rain to snow at Y 86. Pause shows the local forecast.
+- Saved the weather choice and timer with each world, including JSON exports. Older worlds start in Auto.
+- Added rain, splashes and drifting snow in WebGL and Canvas 2D. Shelter stops precipitation and dampens the rain sound from the supplied audio archive.
+- Rain waters exposed crops at planting and halves the remaining growth time for dry crops in loaded areas. The benefit lasts through harvest.
+- Reused particle buffers and cached roof heights. The global **Weather particles** switch lets players hide precipitation while keeping the weather cycle and its effects on crops.
+- Added a Compatibility mode switch to the pause settings. Players can change renderers without leaving the world.
+
 ## 0.6.0 — Vegetable garden
 
 - Added carrots and potatoes to new and existing Survival worlds. Aim a wooden hoe at grass to find vegetables, plant them directly and harvest three from each ripe plant.

@@ -2,7 +2,8 @@ import { listWorlds, loadWorld, saveWorld, deleteWorld, validateWorld } from './
 import { blocks, icon } from './blocks.js'
 import { prepareSurvival } from './survival.js'
 import { durability } from './items.js'
-import { glyph } from './icons.js'
+import { glyph, weatherIcon } from './icons.js'
+import { weatherModes } from './weather.js'
 import { play, setVolume } from './audio.js'
 
 export const $ = (id) => document.getElementById(id)
@@ -46,7 +47,8 @@ function makeWorld(
   mode = 'creative',
   time = 0.09,
   farm = false,
-  keepInventory = true
+  keepInventory = true,
+  weather = 'auto'
 ) {
   const w = {
     mode,
@@ -57,6 +59,7 @@ function makeWorld(
     updated: Date.now(),
     player: null,
     time,
+    weather: { mode: weather, time: 0 },
     hotbar: [1, 3, 4, 9, 8, 10, 5, 11, 23],
     slot: 0,
     edits: {}
@@ -81,6 +84,7 @@ export const settings = {
   sensitivity: 100,
   volume: 65,
   clouds: true,
+  particles: true,
   animals: true,
   hostiles: true,
   dayCycle: true
@@ -96,7 +100,44 @@ function apply() {
     localStorage.setItem('mossvale.settings', JSON.stringify(settings))
   } catch {}
 }
-export function options(done, title = false, world = null) {
+const labels = { auto: 'Auto', clear: 'Clear', rain: 'Rain', snow: 'Snow' }
+const weatherPicker =
+  '<div id="weather" role="group" aria-label="Weather"><span>Weather</span>' +
+  weatherModes
+    .map(
+      (mode) =>
+        '<button type="button" data-weather="' +
+        mode +
+        '">' +
+        weatherIcon(mode) +
+        labels[mode] +
+        '</button>'
+    )
+    .join('') +
+  '</div>'
+
+function chooseWeather(state) {
+  const buttons = $('weather').querySelectorAll('button')
+  function choose(mode) {
+    state.mode = mode
+    for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.weather === mode))
+  }
+  for (const b of buttons) b.onclick = () => choose(b.dataset.weather)
+  choose(state.mode)
+}
+
+export function weatherReport({ kind, next, seconds }) {
+  const when = seconds >= 60 ? Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's' : seconds + 's'
+  const change = next ? labels[next] + ' in ' + when : 'Fixed weather'
+  return '<div id="forecast">' + weatherIcon(kind) + labels[kind] + '<small>' + change + '</small></div>'
+}
+
+export function setCompatibility(value) {
+  settings.compatibility = value
+  apply()
+}
+
+export function options(done, world = null, softwareOnly = false) {
   const sliders = [
     ['distance', 'Chunk radius', 2, 9, 1, ''],
     ['scale', 'Resolution', 50, 100, 5, '%'],
@@ -105,9 +146,10 @@ export function options(done, title = false, world = null) {
     ['volume', 'Sound', 0, 100, 5, '%']
   ]
   const toggles = [
-    ...(title ? [['compatibility', 'Compatibility mode']] : []),
+    ['compatibility', 'Compatibility mode'],
     ['auto', 'Adaptive resolution'],
     ['clouds', 'Clouds'],
+    ['particles', 'Weather particles'],
     ['animals', 'Wildlife'],
     ['hostiles', 'Night creatures'],
     ['dayCycle', 'Daylight cycle']
@@ -129,9 +171,15 @@ export function options(done, title = false, world = null) {
       (world?.mode === 'survival'
         ? '<label>Keep items on death<input type="checkbox" id="keepInventory"></label>'
         : '') +
+      (world ? weatherPicker : '') +
       '<button class="btn green" id="back">Done</button>',
     done
   )
+  if (world) chooseWeather(world.weather)
+  if (softwareOnly) {
+    $('compatibility').checked = true
+    $('compatibility').disabled = true
+  }
   if ($('keepInventory')) {
     $('keepInventory').checked = world.keepInventory
     $('keepInventory').onchange = () => {
@@ -169,7 +217,7 @@ export function controls(done) {
   ]
   modal(
     'How to Play',
-    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><p>Craft a wooden hoe at a table. Aim it at grass and watch for carrots or potatoes. Till grass or dirt, then plant a vegetable or wheat seeds. Break tall grass for seeds. Crops grow in 60 seconds, or 30 with water within four blocks. Use a ripe crop to harvest it.</p><p>Choose a furnace recipe to bake potatoes or smelt ore. Press Collect to take finished items. Combine a baked potato, a carrot and a bowl in Inventory to make stew. You get the bowl back after eating.</p><p>In Inventory, select a stack to drop one item or the whole stack. Walk over items to pick them up. Turn off Keep items on death to leave your backpack where you fall. Follow the gold arrow to recover it.</p><div class="keylist">' +
+    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><p>Craft a wooden hoe at a table. Aim it at grass and watch for carrots or potatoes. Till grass or dirt, then plant a vegetable or wheat seeds. Break tall grass for seeds. Crops grow in 60 seconds, or 30 with water within four blocks. Rain also waters exposed crops and halves their remaining time. Use a ripe crop to harvest it.</p><p>Pause to check the forecast. Change Weather in Settings. Auto brings rain below Y 86 and snow higher up. Leaves, glass and other roofs keep rain out.</p><p>Choose a furnace recipe to bake potatoes or smelt ore. Press Collect to take finished items. Combine a baked potato, a carrot and a bowl in Inventory to make stew. You get the bowl back after eating.</p><p>In Inventory, select a stack to drop one item or the whole stack. Walk over items to pick them up. Turn off Keep items on death to leave your backpack where you fall. Follow the gold arrow to recover it.</p><div class="keylist">' +
       pairs
         .flat()
         .map((text) => '<span>' + text + '</span>')
@@ -214,7 +262,7 @@ export function bindMenu(start) {
     }
   }
   $('help').onclick = () => controls(close)
-  $('settings').onclick = () => options(close, true)
+  $('settings').onclick = () => options(close)
   $('play').onclick = async () => {
     try {
       const latest = (await listWorlds())[0]
@@ -225,6 +273,7 @@ export function bindMenu(start) {
     }
   }
   function create(backTo = worlds) {
+    const weather = { mode: 'auto' }
     modal(
       'New World',
       `<div class="row modes"><button class="btn green" id="survival">Survival</button><button class="btn" id="creative">Creative</button></div>
@@ -235,9 +284,11 @@ export function bindMenu(start) {
       <input id="seed" placeholder="Seed (leave blank for random)" aria-label="Seed" maxlength="64">
       <label class="terrain">Terrain<select id="type"><option>Natural</option><option>Superflat</option><option id="farm" value="farm">Lakeside Farm</option></select></label>
       <label class="start-time">Start time<select id="startTime"><option>Morning</option><option>Night</option></select></label>
+      ${weatherPicker}
       <button class="btn green" id="create">Create &amp; Play</button>${returnButton}`,
       backTo
     )
+    chooseWeather(weather)
     let mode,
       customSeed = ''
     const hasFarm = () => $('type').value === 'farm'
@@ -281,7 +332,8 @@ export function bindMenu(start) {
           mode,
           $('startTime').selectedIndex === 1 ? 0.66 : hasFarm() ? 0.065 : 0.09,
           hasFarm(),
-          $('keepInventory').checked
+          $('keepInventory').checked,
+          weather.mode
         )
       )
   }

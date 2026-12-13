@@ -1,4 +1,4 @@
-# Mossvale · Alpha 0.6.0
+# Mossvale · Alpha 0.7.0
 
 A single-player sandbox for desktop and mobile browsers. Grow crops, cook meals, smelt ore and craft tools in Survival, or fly and build with 63 blocks in Creative. The interface is in English.
 
@@ -19,6 +19,17 @@ The field has wheat, carrots and potatoes. Aim at the ripe wheat ahead and tap *
 Select **New World → Survival → Create & Play** to start gathering resources. Use **Natural** terrain to find ores. **Superflat** has a stone foundation without ore deposits. Type a numeric or text seed, or leave the field blank for a random world. Seed **12345** on Natural terrain includes the lake house.
 
 **Play** resumes the latest world. With no previous saves, it starts the lakeside Creative world. **My Worlds** lists saved worlds and handles backups. Existing Survival worlds keep their progress. Saves from before the mode selector open in Creative.
+
+### Choose the weather
+
+Select **Weather** in **New World** or **Pause → Settings**. Both Creative and Survival support four choices.
+
+- **Auto** is the default. The first shower begins after 70–110 seconds of play. Each shower lasts 65–90 seconds. The world seed determines the schedule. You see snow when your feet are at Y 86 or higher and rain below that. Pause to check the forecast for your current altitude.
+- **Clear**, **Rain** and **Snow** hold that weather at every altitude. Switch back to **Auto** to resume the cycle.
+
+Roofs, glass, tree leaves and water stop falling rain and snow. Rain sounds quieter under cover. Snow leaves the ground unchanged. There is no lightning.
+
+For better performance, switch off **Settings → Weather particles**. This hides drops, splashes and flakes across all worlds. The sky, clouds, rain sounds and crop watering still respond to the weather.
 
 ### Drop and recover items
 
@@ -55,8 +66,10 @@ Select a stack, then a destination to move or swap items. Check **Split stack** 
 1. At a **Crafting Table**, use two matching planks and two sticks to make a **Wooden Hoe**. It lasts for 60 uses.
 2. Clear any plants, then aim the hoe at grass or snowy grass. Look for a carrot or potato hint and tap **Till** or right-click to dig it up. The game divides the world into 3 × 3 patches with one possible spot for each vegetable per patch. This works in existing Survival worlds too. Dirt can be tilled but yields no vegetables.
 3. For **Wheat Seeds**, break **Tall Grass** or turn one wheat into three seeds in your inventory. A **Hay Bale** provides nine wheat.
-4. Select seeds, a carrot or a raw potato. Aim at empty tilled soil and tap **Plant** or right-click. Aim at the plant to check its timer. All three crops grow in four stages over 60 seconds, or 30 seconds if water is within four blocks horizontally at planting time. Water can be level with the soil or one block lower.
+4. Select seeds, a carrot or a raw potato. Aim at empty tilled soil and tap **Plant** or right-click. Aim at the plant to check its timer. All three crops grow in four stages over 60 seconds on dry soil or 30 seconds when watered at planting.
 5. Tap **Harvest** or right-click a ripe plant for one wheat and two seeds, three carrots or three potatoes. The soil stays tilled. Breaking a young plant gives back what you planted.
+
+Water within four blocks horizontally at planting time counts if it is level with the soil or one block lower. Rain also waters crops under open sky. If a shower reaches a growing dry crop in a loaded area, it halves the remaining time once. A plant with 40 seconds left will be ready in 20, even if the rain stops. In **Auto**, the crop's own altitude determines whether it gets rain. Snow does not water crops.
 
 ### Make a meal
 
@@ -97,7 +110,7 @@ The folder version uses ES modules and workers, so serve it over HTTP or HTTPS. 
 
 Open the single HTML file in a browser that runs JavaScript. The game automatically runs generation in small batches on the main thread if module workers are missing, blocked or unresponsive.
 
-When WebGL 2 is unavailable the game switches to a software renderer. You can also choose **Settings → Compatibility mode → Done** on the title screen before pressing **Play**. This mode uses a lower resolution, two chunks of view distance, simplified water and lighting, and omits ambient rabbits, butterflies and particle effects. Dusklings and protective lights work in both modes. The world format, inventory and controls stay the same.
+When WebGL 2 is unavailable the game switches to a software renderer. You can also choose **Settings → Compatibility mode → Done** from the title screen or while paused. Switching while paused rebuilds nearby terrain and keeps the current game open, even if the browser blocks storage. This mode uses a lower resolution, two chunks of view distance, simplified water and lighting, and fewer raindrops and snowflakes. It omits ambient rabbits, butterflies and block fragments. Dusklings and protective lights work in both modes. The world format, inventory and controls stay the same.
 
 If a viewer blocks browser storage, the world is temporary. Choose **Save & Quit → Export World** to download a backup if the viewer allows downloads. Check that the file exists before leaving. Restore it using **My Worlds → Import**. If saving is still unavailable, select **Play Once** and export again before leaving.
 
@@ -132,13 +145,15 @@ The service worker caches a complete offline copy after the first successful loa
 | Drop one item or a stack in Survival | Q or Shift + Q | Inventory → select item → Drop 1 or Drop stack |
 | Inventory | E | Inventory |
 | Pause | Esc | Pause button |
-| Performance overlay | F3 | Desktop only |
+| Performance, weather and particle count | F3 | Desktop only |
 
 Aim within six blocks. Hold Shift or Down to build against a workstation. In Creative, select a slot in Inventory, then a block. Select Water to target water directly. Workstations and chests are decorative in Creative.
 
 ## Saves
 
-IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this browser profile. Survival saves also include health, hunger, air, tool wear, backpack, chest contents, crop growth, furnace queues, dropped items, lost packs and the death rule. Saves are local to the origin and device. Autosave runs every 15 seconds and on pause. Use **Save & Quit** before closing. Export JSON backups through **My Worlds** before clearing site data or changing addresses. Import creates a new copy. Java Edition worlds are incompatible with this format.
+IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this browser profile. Saves and JSON exports include each world's weather choice and cycle timer. Older worlds start in **Auto** and keep their crop progress. Survival saves also include health, hunger, air, tool wear, backpack, chest contents, crop growth, furnace queues, dropped items, lost packs and the death rule.
+
+Saves are local to the origin and device. Autosave runs every 15 seconds and on pause. Use **Save & Quit** before closing. Export JSON backups through **My Worlds** before clearing site data or changing addresses. Import creates a new copy. Java Edition worlds are incompatible with this format.
 
 ## Performance
 
@@ -148,6 +163,7 @@ IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this
 - The game simulates nearby items and draws up to 96 at once. WebGL batches the drops and their markers in one draw call. Software mode shares the depth buffer with night creatures and caches the item sprites.
 - A world holds up to 192 loose stacks and 32 lost packs. At the stack limit, collect some items to make room before throwing more or mining with a full inventory. At the lost pack limit you keep your items on death until a pack is recovered.
 - Both renderers show up to four Dusklings. WebGL batches the models into one draw call. Software mode skips offscreen creatures and stops upward rays above the highest loaded block.
+- Weather reuses particle buffers and caches roof heights on demand at 512 bytes per queried chunk. WebGL draws precipitation in one extra draw call. Canvas 2D checks the scene depth so terrain and objects hide particles behind them.
 - Lamps and Glowstone are indexed by chunk. The four nearest sources within 32 blocks cast warm light. Every loaded source provides protection, including across chunk boundaries. Light and protection use a simple radial falloff and range respectively, so walls do not block them.
 - The game checks the next growth or smelting deadline before scanning unfinished tasks. A distant field updates in the save without loading its chunks. Plants growing together share one mesh request per chunk and leave neighboring chunks alone.
 - The HUD reuses unchanged slot icons and only redraws the health, hunger and air meters when the displayed values change.

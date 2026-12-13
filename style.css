@@ -280,6 +280,7 @@ input[type='range'] {
 input[type='checkbox'] {
   width: 24px;
   height: 24px;
+  margin: 0;
 }
 progress {
   width: 100%;
@@ -591,6 +592,9 @@ footer button {
   }
   #panel:has(#distance) .btn {
     min-height: 36px;
+  }
+  #panel:has(#distance):not(:has(#keepInventory)) .btn {
+    grid-column: 1/-1;
   }
 }
 @media (max-height: 380px) and (min-width: 540px) {
@@ -928,12 +932,16 @@ nav .extras {
     grid-column: 1;
     grid-row: 4;
   }
-  #panel:has(.modes) #back {
-    grid-column: 1;
+  #panel:has(.modes) #weather {
+    grid-column: 1 / -1;
     grid-row: 5;
   }
+  #panel:has(.modes) #back {
+    grid-column: 1;
+    grid-row: 6;
+  }
   #panel:has(.modes) #create {
-    grid-row: 5;
+    grid-row: 6;
     grid-column: 2;
   }
 }
@@ -1016,5 +1024,109 @@ nav .extras {
   }
   #night {
     font-size: 16px;
+  }
+}
+
+#weather {
+  display: grid;
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px;
+}
+#weather span {
+  padding-right: 6px;
+}
+#weather button,
+#forecast {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  font-size: 20px;
+  border: 2px solid #191519;
+  background: #282329;
+  color: #e7d8c8;
+}
+#weather svg,
+#forecast svg {
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 2px #19151a);
+}
+#weather button[aria-pressed='true'] {
+  background: #425633;
+  border-color: #9acd57;
+  color: #fff3cc;
+  box-shadow:
+    inset 0 2px #d9ff922a,
+    inset 0 -3px #0003;
+}
+#weather button:active {
+  transform: translateY(1px);
+}
+@media (hover: hover) {
+  #weather button:hover {
+    border-color: #ffeda9;
+  }
+}
+#forecast {
+  gap: 9px;
+  color: #ffefc7;
+  font-size: 22px;
+}
+#forecast small {
+  padding-left: 10px;
+  border-left: 2px solid #64574f;
+}
+@media (max-width: 425px) {
+  #weather {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  #weather span {
+    grid-column: 1/-1;
+  }
+  #weather button {
+    font-size: 18px;
+    gap: 4px;
+  }
+  #weather svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #weather {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  #weather button {
+    min-height: 36px;
+  }
+  #panel:has(#forecast) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: min(590px, 100%);
+  }
+  #panel:has(#forecast) :is(h2, #worldTitle, #forecast, .row) {
+    grid-column: 1/-1;
+  }
+  #panel:has(#forecast) #exit {
+    grid-column: 1/-1;
+  }
+}
+@media (max-height: 390px) and (orientation: landscape) {
+  #panel:has(#distance) input[type='checkbox'] {
+    width: 21px;
+    height: 21px;
+  }
+  #panel:has(#forecast),
+  #panel:has(#distance) {
+    gap: 5px 12px;
+    padding: 8px 12px;
+  }
+  #panel:has(#forecast) .btn,
+  #panel:has(#forecast) #forecast {
+    min-height: 38px;
   }
 }
