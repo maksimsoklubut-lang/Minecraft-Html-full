@@ -2,6 +2,7 @@
 // objects rather than mutating them, so crafting can safely stage a shallow copy.
 const uses = [60, 132, 251] // wood, stone, iron
 export function durability(id) {
+  if (id === 79) return uses[0]
   return id >= 70 && id <= 75 ? uses[(id - 70) % 3] : 0
 }
 
@@ -13,7 +14,7 @@ export function amount(pack, id) {
 
 // Return what the caller still needs to store (or leave in the world).
 export function add(pack, id, count = 1, wear = 0) {
-  if (!Number.isSafeInteger(count) || count <= 0 || !Number.isInteger(id) || id < 1 || id > 77)
+  if (!Number.isSafeInteger(count) || count <= 0 || !Number.isInteger(id) || id < 1 || id > 79)
     return count
   const max = durability(id) ? 1 : 64
   if (max > 1) {
@@ -66,8 +67,10 @@ for (const [log, plank] of woods) {
   recipe('table', 63, 1, [plank, 8])
   recipe('table', 70, 1, [plank, 3], [64, 2])
   recipe('table', 73, 1, [plank, 3], [64, 2])
+  recipe('table', 79, 1, [plank, 2], [64, 2]) // Wooden hoe
 }
 recipe('hand', 76, 1, [77, 3]) // Bread
+recipe('hand', 78, 3, [77, 1]) // Seeds from wheat
 recipe('table', 62, 1, [8, 8]) // Furnace
 for (const [material, pick, axe] of [
   [8, 71, 74],
@@ -139,11 +142,15 @@ const drops = new Map([
   [3, 8],
   [14, 66],
   [17, 69],
-  [25, 77],
+  [25, 78],
   [29, 2]
 ])
 
 export function mine(id, tool = 0) {
+  if (id === 80) return { seconds: 0.65, drop: 2, count: 1 }
+  if (id >= 81 && id <= 84 && Number.isInteger(id))
+    return { seconds: 0.1, drop: id === 84 ? 77 : 78, count: 1 }
+  if (id === 85) id = 62
   if (!Number.isInteger(id) || id < 1 || id > 63 || id === 6 || id === 18) {
     return { seconds: Infinity, drop: 0, count: 0 }
   }

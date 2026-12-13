@@ -1,0 +1,114 @@
+/* A fixed output tray above the scrollable recipe list. */
+#smelter {
+  background: #281f24;
+  border: 2px solid #1d171a;
+  box-shadow: inset 0 2px #46373c;
+  display: grid;
+  grid-template-columns: 35px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  padding: 8px;
+  color: #ffecbf;
+  font-size: 23px;
+  line-height: 1;
+}
+#smelter .flame {
+  shape-rendering: crispEdges;
+  width: 100%;
+  color: #f0632c;
+  filter: grayscale(1) brightness(0.55);
+  transform-origin: bottom;
+}
+#smelter[data-phase='burning'] .flame {
+  filter: drop-shadow(0 0 5px #fa72225c);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #smelter[data-phase='burning'] .flame {
+    animation: burn 0.65s steps(2) infinite alternate;
+  }
+}
+@keyframes burn {
+  to {
+    transform: scale(0.92, 0.81);
+  }
+}
+.smelt-info > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+#smeltTime {
+  color: #ffbf64;
+}
+.smelt-track {
+  background: #100e12;
+  padding: 2px;
+  margin: 4px 0;
+  height: 12px;
+}
+.smelt-track i {
+  display: block;
+  background: #ff9a37;
+  border-top: 3px solid #ffdf6e;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+#smelter[data-phase='ready'] .smelt-track i {
+  background: #72b735;
+  border-color: #b7ee68;
+}
+#smeltCount {
+  display: block;
+  color: #e9d3bc;
+}
+#collect {
+  font-size: 21px;
+  gap: 4px;
+  padding-inline: 8px 10px;
+}
+#collect:disabled {
+  --base: #51454a;
+  --light: #695b60;
+  --rim: #41383b;
+  --bottom: #352c30;
+  color: #ccbfc1;
+  cursor: default;
+  filter: none;
+  transform: none;
+  text-shadow: 0 2px #332731;
+}
+#collect canvas {
+  width: 31px;
+  image-rendering: pixelated;
+  display: block;
+}
+@media (max-width: 840px), (max-height: 580px) {
+  #smelter {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    font-size: 19px;
+    padding: 5px;
+    gap: 7px;
+  }
+  .smelt-track {
+    height: 9px;
+    margin: 2px 0;
+  }
+  #smeltCount {
+    font-size: 16px;
+  }
+  #collect {
+    padding-inline: 4px 6px;
+    min-height: 42px;
+    font-size: 18px;
+  }
+  #collect canvas {
+    width: 23px;
+  }
+}
+@media (max-height: 360px) {
+  #smelter + #recipeSearch {
+    padding-block: 4px;
+  }
+}

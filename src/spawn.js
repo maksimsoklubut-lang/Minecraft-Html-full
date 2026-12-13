@@ -1,15 +1,17 @@
+import { buildFarm } from './farm.js'
+import { isCrop, isPlant } from './blocks.js'
 import { generate, surface } from './terrain.js'
 
 const key = (x, z) => (x >> 4) + ',' + (z >> 4)
 const index = (x, y, z) => y * 256 + (z & 15) * 16 + (x & 15)
-const plant = (id) => (id >= 23 && id <= 25) || id === 30
-const safeFloor = (id) => id !== 0 && id !== 6 && id !== 26 && !plant(id)
+const safeFloor = (id) => id !== 0 && id !== 6 && id !== 26 && !isPlant(id)
 
 // Before the streaming world exists, read only the chunks touched by the
 // spawn search. A saved zero is just as significant as a placed block.
 function preview(record) {
   const chunks = new Map()
   function get(x, y, z) {
+    if (y >= 256) return 0
     const k = key(x, z)
     const i = index(x, y, z)
     const edit = record.edits[k]?.[i]
@@ -45,25 +47,35 @@ export function safeSpawn(record) {
 
   // Also consider filled or excavated ground. Never tunnel through the
   // surface to pick a cave just because there are two empty cells there.
+  const passable = (id) => !id || isPlant(id)
   for (let x = -8; x <= 8; x++) {
     for (let z = -8; z <= 8; z++) {
       let y = ground(x, z)
       while (y > 0 && !get(x, y, z)) y--
-      for (; y <= 253; y++) if (free(x, y, z)) return pose(x, y, z)
+      for (; y <= 255; y++) {
+        if (safeFloor(get(x, y, z)) && passable(get(x, y + 1, z)) && passable(get(x, y + 2, z)))
+          return pose(x, y, z)
+      }
     }
   }
 
-  // Last resort for an entirely flooded or obstructed spawn area.
-  const y = ground(0, 0)
+  // In a flooded area clear only water. Keep crops and their soil, as
+  // well as placed workstations with contents, intact on respawn.
+  const clearable = (id) => passable(id) || id === 6
+  let y = ground(0, 0)
+  while (
+    y < 255 &&
+    (isCrop(get(0, y, 0)) || !clearable(get(0, y + 1, 0)) || !clearable(get(0, y + 2, 0)))
+  )
+    y++
   if (!safeFloor(get(0, y, 0))) put(0, y, 0, 1)
-  put(0, y + 1, 0, 0)
-  put(0, y + 2, 0, 0)
+  for (let h = 1; h <= 2; h++) if (get(0, y + h, 0) === 6) put(0, y + h, 0, 0)
   return pose(0, y, 0)
 }
 
 // Call once on creation. These are ordinary editable blocks, so a harvested
 // trunk or bale stays gone when the player dies or reloads a save.
-export function prepareStart(record) {
+export function prepareStart(record, farm = false) {
   if (record.mode !== 'survival') return
   const { get, put, ground } = preview(record)
 
@@ -94,4 +106,5 @@ export function prepareStart(record) {
   ]) {
     for (let h = 1; h <= count; h++) put(x, ground(x, z) + h, z, 44)
   }
+  if (farm) buildFarm(record, put)
 }

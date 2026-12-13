@@ -1,4 +1,4 @@
-import { blocks } from './blocks.js'
+import { blocks, isPlant } from './blocks.js'
 import { LIGHT_LIMIT, LIGHT_RADIUS } from './lamps.js'
 
 // A merged quad can span up to 256 blocks. Store atlas cell and repeating
@@ -69,8 +69,13 @@ const WATER = 6,
   GLASS = 10
 const opaque = new Uint8Array(256).fill(1)
 const plant = new Uint8Array(256)
-for (const id of [23, 24, 25, 30]) plant[id] = 1
-for (const id of [0, WATER, GLASS, 23, 24, 25, 30]) opaque[id] = 0
+for (let id = 0; id < blocks.length; id++) {
+  if (isPlant(id)) {
+    plant[id] = 1
+    opaque[id] = 0
+  }
+}
+for (const id of [0, WATER, GLASS]) opaque[id] = 0
 
 // One voxel of padding on every side allows branch-free neighbor sampling.
 // The face's right and up directions define UV orientation and winding.
@@ -304,7 +309,7 @@ export function mesh(data, west, east, north, south) {
       const tile = blocks[id][face.tile]
       const u = face.right,
         v = face.up,
-        lit = id === 32 || id === 43
+        lit = id === 32 || id === 43 || id === 85
       const a = lit ? 255 : shade(voxels, light, n, -u, -v)
       const b = lit ? 255 : shade(voxels, light, n, u, -v)
       const c = lit ? 255 : shade(voxels, light, n, u, v)

@@ -11,7 +11,7 @@ The current release is a single-player Survival and Creative alpha. The followin
 
 ## Later milestones
 
-- Timed furnace queues, farming, item entities and a configurable keep-inventory rule.
+- Additional crops, item drops in the world and a configurable keep-inventory rule.
 - More hostile species, longer-range pathfinding and persistent encounters. Rabbits and butterflies are still ambient.
 - More generated structures, mechanisms, dimensions and achievements.
 - Multiplayer server and synchronization, followed by network and performance tests.

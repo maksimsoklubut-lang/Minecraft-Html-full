@@ -77,24 +77,29 @@ def chest_faces(source, textures):
             for name, face in faces.items()}
 
 
-def make_atlas(source, tiles, items):
+def make_atlas(source, tiles, items, states):
     folder = next(p for p in source.namelist() if p.endswith('/textures/blocks/stone.png'))
     folder = folder.removesuffix('stone.png')
     textures = folder.removesuffix('blocks/')
     chest = chest_faces(source, textures)
     atlas = Image.new('RGBA', (256, 256))
-    assert len(tiles) == 64 and len(items) <= 32
+    assert len(tiles) == 64 and len(items) == 16 and len(states) <= 16
     for block, (_, _, *faces) in enumerate(tiles):
         for face, filename in enumerate(faces):
             if filename:
                 index = block + face * 64
-                # Skip the two rows occupied by inventory sprites.
+                # Skip the two rows occupied by items and internal states.
                 if index >= 160:
                     index += 32
                 tile = chest[filename] if filename in chest else texture(source, folder, filename)
                 atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
     for index, (_, filename) in enumerate(items, start=160):
         tile = texture(source, textures + 'items/', filename)
+        atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
+    for index, (_, _, *faces) in enumerate(states, start=176):
+        # A state adds exactly one new texture and can reuse existing faces.
+        filename, = (face for face in faces if isinstance(face, str))
+        tile = texture(source, folder, filename)
         atlas.paste(tile, (index % 16 * 16, index // 16 * 16))
     # Reserve the last two rows for water, in the order used by the shader.
     for frame in range(32):
@@ -125,8 +130,9 @@ if __name__ == '__main__':
     text = (ROOT / 'src/blocks.js').read_text(encoding='utf-8')
     tiles, _ = json.JSONDecoder().raw_decode(text.split('const tiles = ')[1])
     items, _ = json.JSONDecoder().raw_decode(text.split('const items = ')[1])
+    states, _ = json.JSONDecoder().raw_decode(text.split('const states = ')[1])
     ASSETS.mkdir(exist_ok=True)
     with zipfile.ZipFile(sys.argv[1]) as source:
-        make_atlas(source, tiles, items)
+        make_atlas(source, tiles, items, states)
     with zipfile.ZipFile(sys.argv[2]) as source:
         make_sounds(source, tiles)

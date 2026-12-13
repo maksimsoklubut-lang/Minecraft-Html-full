@@ -1,3 +1,4 @@
+import { isPlant } from './blocks.js'
 import { surface } from './terrain.js'
 import { add } from './items.js'
 import { syncBelt } from './survival.js'
@@ -14,7 +15,7 @@ const directions = [
   [-1, 1],
   [-1, -1]
 ]
-const passable = (id) => id === 0 || (id >= 23 && id <= 25) || id === 30
+const passable = (id) => id === 0 || isPlant(id)
 const floorBlock = (id) => id > 0 && id !== 6 && id !== 26 && !passable(id)
 const walkable = (get, x, y, z) => passable(get(x, y, z)) && passable(get(x, y + 1, z))
 export const nightTime = (time) => time >= 0.55 && time < 0.96

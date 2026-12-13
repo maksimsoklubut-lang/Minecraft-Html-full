@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — Wheat and furnaces
+
+- Added Lakeside Farm to the Survival terrain selector. It starts beside an irrigated field with a working furnace, supplies and a pier.
+- Added wooden hoes, farmland, wheat seeds and four stages of wheat growth in Survival. Water near a new planting halves its growing time. Ripe plants yield wheat and extra seeds.
+- Added timed smelting with a progress bar, a lit furnace texture, efficient coal batches and a Collect button. Finished items wait for space in your bag.
+- Saved growth, remaining smelting time and uncollected output with each world. Added checks for timers and block positions during import. Existing Survival saves gain empty queues automatically.
+- Kept crops and furnaces working outside the visible area without loading distant chunks. Added protection for planted soil and occupied furnaces, including during respawn.
+- Updated the mobile and desktop controls guide, the standalone download and the offline cache for the folder version.
+
 ## 0.3.0 — Nightfall
 
 - Added the Duskling, an original night creature with animated movement, a windup before contact and three health points. Added directional warnings, sound cues, touch targeting and a Glowstone reward.

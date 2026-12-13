@@ -4,13 +4,14 @@ import { Player } from './src/player.js'
 import { safeSpawn } from './src/spawn.js'
 import { Vitals, newVitals } from './src/vitals.js'
 import { meters } from './src/meters.js'
+import { Production } from './src/production.js'
 import { mine } from './src/items.js'
 import { chestKey, stationFor, spend, takeBlock } from './src/survival.js'
 import { workshop } from './src/workshop.js'
 import { Night, nightTime } from './src/night.js'
 import { DuskView } from './src/dusk-view.js'
 import { Wildlife } from './src/wildlife.js'
-import { blocks, icon, atlasReady } from './src/blocks.js'
+import { blocks, icon, atlasReady, isCrop, isPlant } from './src/blocks.js'
 import { setupInput } from './src/input.js'
 import { play, chime } from './src/audio.js'
 import { saveWorld } from './src/saves.js'
@@ -91,7 +92,9 @@ const input = setupInput(canvas, {
   }
 })
 const selected = () => record.hotbar[record.slot]
-const plant = (id) => id === 23 || id === 24 || id === 25 || id === 30
+let production,
+  furnaceTimer,
+  harvested = false
 let vitals = null,
   mining = null
 function cancelBreak() {
@@ -132,6 +135,9 @@ function startBreak(hit) {
   if (!hit) return
   const key = chestKey(hit)
   if (mining?.key === key) return
+  if (record.furnaces[key]) return itemLabel('Collect the furnace output first')
+  if (hit.id === 80 && isCrop(world.get(hit.x, hit.y + 1, hit.z)))
+    return itemLabel('Harvest the crop first')
   const { seconds, drop, requiredTool } = mine(hit.id, selected())
   if (!Number.isFinite(seconds)) return itemLabel('Unbreakable')
   mining = { hit, key, seconds, progress: 0, strike: 0 }
@@ -148,10 +154,12 @@ function finishBreak(hit) {
     if (error) return itemLabel(error)
     vitals.activity()
     slot(record.slot, true)
-    if (broken) itemLabel('Tool broke')
+    if (isCrop(id)) harvested = true
+    if (id === 84) itemLabel('+1 Wheat · +2 Wheat Seeds')
+    else if (broken) itemLabel('Tool broke')
     else if (loot) itemLabel('+1 ' + blocks[loot].name)
   } else if (y === 0 || !world.set(x, y, z, 0)) return
-  if (plant(world.get(x, y + 1, z))) world.set(x, y + 1, z, 0)
+  if (isPlant(world.get(x, y + 1, z))) world.set(x, y + 1, z, 0)
   play('break', id)
   view.scatter?.(hit, elapsed)
   swing()
@@ -183,6 +191,9 @@ function strike(mob) {
   }
 }
 function action(kind, repeated = false) {
+  // A held control must not dig up or build on the newly exposed soil.
+  if (!repeated) harvested = false
+  if (harvested) return
   if (kind === 'break' && night?.active) {
     if (!repeated) fought = false
     const mob = night.target(player)
@@ -213,6 +224,10 @@ function action(kind, repeated = false) {
       if (!repeated) bag(stationFor(hit.id), chestKey(hit))
       return
     }
+    if (hit?.id === 84 && !input.read().down) {
+      if (!repeated) finishBreak(hit)
+      return
+    }
     if (id === 65 || id === 76) {
       if (repeated) return
       if (!vitals.eat(id)) return itemLabel('Already full')
@@ -222,20 +237,33 @@ function action(kind, repeated = false) {
       itemLabel('Ate ' + blocks[id].name)
       return
     }
+    if (id === 79 || id === 78) {
+      if (repeated || isCrop(hit?.id)) return
+      const result = production.use(hit)
+      if (result.error) return itemLabel(result.error)
+      vitals.activity()
+      play('place', result.id)
+      slot(record.slot, true)
+      if (result.broken) itemLabel('Hoe broke')
+      else if (result.id === 80) itemLabel('Soil tilled · Select wheat seeds')
+      swing()
+      return
+    }
     if (!id || blocks[id].item) return
   }
   if (!hit) return
   let { x, y, z, nx, ny, nz } = hit
-  if (!plant(hit.id)) {
+  if (isCrop(hit.id)) return
+  if (!isPlant(hit.id)) {
     x += nx
     y += ny
     z += nz
   }
   const there = world.get(x, y, z)
-  if (there !== 0 && there !== 6 && !plant(there)) return
-  if (plant(id)) {
+  if (isCrop(there) || (there !== 0 && there !== 6 && !isPlant(there))) return
+  if (isPlant(id)) {
     const ground = world.get(x, y - 1, z)
-    if (!ground || plant(ground) || ground === 6) return
+    if (!ground || isPlant(ground) || ground === 6) return
   } else if (id !== 6 && player.overlaps(x, y, z)) return
   if (!world.set(x, y, z, id)) return
   if (vitals) {
@@ -335,6 +363,7 @@ function frame(now) {
   if (settings.dayCycle) record.time = (record.time + step / 1200) % 1
   const controls = input.read()
   if (vitals && record.vitals.hunger <= 6) controls.sprint = false
+  production?.advance(Math.min(1, dt))
   player.tick(step, controls, world.get, play)
   let hit = target()
   if (vitals) {
@@ -354,7 +383,11 @@ function frame(now) {
     if (before > record.vitals.health) play('hurt')
     if (cause) return death(cause)
     dig(step, hit)
-    const prompt = hit && stationFor(hit.id) && !controls.down ? 'Use · ' + blocks[hit.id].name : ''
+    const prompt =
+      hit && !controls.down
+        ? production.prompt(hit, selected()) ||
+          (stationFor(hit.id) ? 'Use · ' + blocks[hit.id].name : '')
+        : ''
     if ($('prompt').textContent !== prompt) $('prompt').textContent = prompt
   }
   world.move(player.x, player.z, settings.distance, player.eyeY)
@@ -365,6 +398,7 @@ function frame(now) {
   frameId = requestAnimationFrame(frame)
 }
 function resume() {
+  clearInterval(furnaceTimer)
   close()
   mode = 'game'
   $('hud').hidden = false
@@ -389,6 +423,7 @@ function resume() {
   frameId = requestAnimationFrame(frame)
 }
 function stop(next) {
+  clearInterval(furnaceTimer)
   mode = next
   cancelAnimationFrame(frameId)
   cancelBreak()
@@ -401,9 +436,23 @@ function stop(next) {
 function bag(station = 'hand', key = null) {
   if (!active() && mode !== 'pause') return
   stop('bag')
+  $('notice').hidden = true
   if (!vitals) return inventory(record, resume)
   const chest = station === 'chest' ? (record.chests[key] ??= Array(27).fill(null)) : null
-  workshop(record, station, chest, resume)
+  const update = workshop(record, station, chest, resume, key, () => production.syncFurnace(key))
+  if (station === 'furnace') {
+    // Keep smelting while the player watches the output tray, but leave
+    // combat, physics and the world renderer paused behind the menu.
+    last = performance.now()
+    furnaceTimer = setInterval(() => {
+      const now = performance.now()
+      if (!document.hidden) {
+        production.advance(Math.min(1, (now - last) / 1000))
+        update()
+      }
+      last = now
+    }, 100)
+  }
 }
 function death(cause) {
   stop('death')
@@ -466,7 +515,7 @@ function quit() {
   duskView = night = null
   encounterHud(null)
   world?.dispose()
-  world = record = player = vitals = null
+  world = record = player = vitals = production = null
   meters(null)
   if (view) view.world = null
   close()
@@ -512,9 +561,13 @@ window.addEventListener('pagehide', () => {
 })
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && active()) pause()
+  else if (mode === 'bag') {
+    last = performance.now()
+    if (document.hidden) save()
+  }
 })
 setInterval(() => {
-  if (active()) save()
+  if (active() || mode === 'bag') save()
 }, 15000)
 
 async function start(data) {
@@ -549,6 +602,7 @@ async function start(data) {
     world = view.load(record, fail)
     player = new Player(record.player || safeSpawn(record))
     if (record.mode === 'survival') {
+      production = new Production(record, world)
       vitals = new Vitals(record.vitals)
       night = new Night(record, world)
       vitals.peakY = record.peakY ?? null

@@ -1,4 +1,5 @@
 import { durability } from './items.js'
+import { validFurnace } from './furnace.js'
 
 // The world picker only reads the small metadata store. Both stores always
 // change together so a failed save can't leave a broken entry in the picker.
@@ -63,8 +64,11 @@ export async function loadWorld(id) {
 export async function saveWorld(record) {
   const updated = Date.now()
   const { id, name, seed, flat, mode = 'creative' } = record
-  const saved = { ...record, mode, updated }
+  let saved
   await transaction(['worlds', 'metadata'], 'readwrite', (tx) => {
+    // Read the clock and its mutable crop and furnace tables together,
+    // after any wait for the database connection.
+    saved = { ...record, mode, updated }
     tx.objectStore('metadata').put({ id, name, seed, flat, mode, updated })
     return tx.objectStore('worlds').put(saved)
   })
@@ -98,13 +102,24 @@ function coordinate(text) {
   return Number.isSafeInteger(number * 16) && Number.isInteger(number) && String(number) === text
 }
 
+function position(key, field) {
+  const pos = key.split(',')
+  check(pos.length === 3 && pos.every(coordinate) && integer(+pos[1], 0, 255), field)
+  return pos.map(Number)
+}
+
+function editedBlock(edits, x, y, z) {
+  const chunk = Math.floor(x / 16) + ',' + Math.floor(z / 16)
+  return edits[chunk]?.[y * 256 + (z & 15) * 16 + (x & 15)]
+}
+
 function inventory(items, size) {
   check(Array.isArray(items) && items.length === size, 'inventory size')
   return Array.from(items, (item) => {
     if (item === null) return null
     check(plain(item), 'inventory slot')
     const { id, count, wear } = item
-    check(integer(id, 1, 77), 'item ID')
+    check(integer(id, 1, 79), 'item ID')
     const maxUses = durability(id)
     check(integer(count, 1, maxUses ? 1 : 64), 'stack size')
     check(integer(wear, 0, maxUses ? maxUses - 1 : 0), 'item wear')
@@ -112,7 +127,7 @@ function inventory(items, size) {
   })
 }
 
-function survivalData(record) {
+function survivalData(record, edits) {
   const pack = inventory(record.pack, 36)
   check(
     record.hotbar.every((id, i) => id === (pack[i]?.id ?? 0)),
@@ -128,8 +143,7 @@ function survivalData(record) {
   check(plain(record.chests), 'chest data')
   const chests = {}
   for (const key of Object.keys(record.chests)) {
-    const pos = key.split(',')
-    check(pos.length === 3 && pos.every(coordinate) && integer(+pos[1], 0, 255), 'chest position')
+    position(key, 'chest position')
     chests[key] = inventory(record.chests[key], 27)
   }
   const data = { pack, vitals: { health, hunger, air }, chests }
@@ -137,6 +151,38 @@ function survivalData(record) {
   if (peakY !== undefined) {
     check(peakY === null || (Number.isFinite(peakY) && peakY >= 0 && peakY <= 300), 'fall height')
     data.peakY = peakY
+  }
+  // Keep old Survival exports unchanged. New timers count active game time.
+  const { clock, crops, furnaces } = record
+  if (clock !== undefined || crops !== undefined || furnaces !== undefined) {
+    check(Number.isFinite(clock) && clock >= 0, 'game clock')
+    data.clock = clock
+  }
+  if (crops !== undefined) {
+    check(plain(crops), 'crop data')
+    data.crops = {}
+    for (const key of Object.keys(crops)) {
+      const [x, y, z] = position(key, 'crop position')
+      check(integer(editedBlock(edits, x, y, z), 81, 84), 'crop block')
+      check(y > 0 && editedBlock(edits, x, y - 1, z) === 80, 'farmland')
+      check(plain(crops[key]), 'crop data')
+      const { planted, duration } = crops[key]
+      check(Number.isFinite(planted) && planted >= 0 && planted <= clock, 'planting time')
+      check(duration === 30 || duration === 60, 'growth duration')
+      data.crops[key] = { planted, duration }
+    }
+  }
+  if (furnaces !== undefined) {
+    check(plain(furnaces), 'furnace data')
+    data.furnaces = {}
+    for (const key of Object.keys(furnaces)) {
+      const [x, y, z] = position(key, 'furnace position')
+      const block = editedBlock(edits, x, y, z)
+      check(block === 62 || block === 85, 'furnace block')
+      check(plain(furnaces[key]) && validFurnace(furnaces[key], clock), 'furnace contents')
+      const { id, count, finish } = furnaces[key]
+      data.furnaces[key] = { id, count, finish }
+    }
   }
   return data
 }
@@ -157,7 +203,7 @@ export function validateWorld(record) {
   check(integer(slot, 0, 8), 'selected slot')
   check(Array.isArray(hotbar) && hotbar.length === 9, 'hotbar size')
   for (const item of hotbar) {
-    check(mode === 'survival' ? integer(item, 0, 77) : integer(item, 1, 63), 'hotbar items')
+    check(mode === 'survival' ? integer(item, 0, 79) : integer(item, 1, 63), 'hotbar items')
   }
 
   let player = null
@@ -184,8 +230,17 @@ export function validateWorld(record) {
     edits[key] = {}
     for (const index of Object.keys(changes)) {
       check(integer(+index, 0, 65535) && String(+index) === index, 'block position')
-      check(integer(changes[index], 0, 63), 'block type')
-      edits[key][index] = changes[index]
+      const block = changes[index]
+      check(integer(block, 0, 63) || (mode === 'survival' && integer(block, 80, 85)), 'block type')
+      if (block >= 81) {
+        // A planted stalk or burning furnace cannot be restored without its timer.
+        const x = pair[0] * 16 + (index & 15)
+        const z = pair[1] * 16 + ((index >> 4) & 15)
+        const timers = block === 85 ? record.furnaces : record.crops
+        const pos = [x, index >> 8, z].join(',')
+        check(plain(timers?.[pos]), 'block timer')
+      }
+      edits[key][index] = block
     }
   }
   const clean = {
@@ -201,6 +256,6 @@ export function validateWorld(record) {
     edits
   }
   if (record.mode !== undefined) clean.mode = mode
-  if (mode === 'survival') Object.assign(clean, survivalData(record))
+  if (mode === 'survival') Object.assign(clean, survivalData(record, edits))
   return clean
 }

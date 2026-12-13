@@ -1,10 +1,11 @@
+import { isCrop } from './blocks.js'
 import { add, durability, mine } from './items.js'
 import { newVitals } from './vitals.js'
 import { prepareStart } from './spawn.js'
 
 export const chestKey = (hit) => [hit.x, hit.y, hit.z].join(',')
 export const stationFor = (id) =>
-  id === 61 ? 'table' : id === 62 ? 'furnace' : id === 63 ? 'chest' : null
+  id === 61 ? 'table' : id === 62 || id === 85 ? 'furnace' : id === 63 ? 'chest' : null
 
 // The first row of the pack is the source of truth for survival slots.
 // Mirror IDs only for the existing renderer and the portable save format.
@@ -12,15 +13,18 @@ export function syncBelt(w) {
   for (let i = 0; i < 9; i++) w.hotbar[i] = w.pack[i]?.id || 0
 }
 
-export function prepareSurvival(w) {
+export function prepareSurvival(w, farm = false) {
   w.mode = 'survival'
   w.pack = Array(36).fill(null)
   w.pack[8] = { id: 65, count: 3, wear: 0 }
   w.chests = {}
+  w.crops = {}
+  w.furnaces = {}
+  w.clock = 0
   w.vitals = newVitals()
   w.peakY = null
+  prepareStart(w, farm)
   syncBelt(w)
-  prepareStart(w)
   return w
 }
 export function spend(w) {
@@ -53,6 +57,8 @@ export function takeBlock(w, world, hit, roll = Math.random) {
   if (y === 0 || world.get(x, y, z) !== id) return { error: 'Cannot mine here' }
   const key = chestKey(hit)
   if (id === 63 && w.chests[key]?.some(Boolean)) return { error: 'Empty the chest first' }
+  if ((id === 62 || id === 85) && w.furnaces?.[key]) return { error: 'Collect the furnace output first' }
+  if (id === 80 && isCrop(world.get(x, y + 1, z))) return { error: 'Harvest the crop first' }
   const tool = w.pack[w.slot]
   const result = mine(id, tool?.id || 0)
   if (!Number.isFinite(result.seconds)) return { error: 'Unbreakable' }
@@ -62,12 +68,14 @@ export function takeBlock(w, world, hit, roll = Math.random) {
   // Stage all additions before deleting a voxel. A full pack must not
   // destroy a placed workstation or consume a tool use.
   const next = w.pack.map((s) => s && { ...s })
-  const max = durability(tool?.id || 0)
+  const max = isCrop(id) ? 0 : durability(tool?.id || 0)
   const broken = max > 0 && ++next[w.slot].wear >= max
   if (broken) next[w.slot] = null
   if (loot && add(next, loot, loot === 65 ? 1 : count)) return { error: 'Backpack full' }
+  if (id === 84 && add(next, 78, 2)) return { error: 'Backpack full' }
   if (!world.set(x, y, z, 0)) return { error: 'Cannot mine here' }
   if (id === 63) delete w.chests[key]
+  if (isCrop(id)) delete w.crops[key]
   w.pack = next
   syncBelt(w)
   return { loot, broken }

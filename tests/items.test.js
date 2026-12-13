@@ -129,7 +129,7 @@ test('mining respects pick tiers, material drops and tool speed', () => {
   assert.equal(mine(17, 72).drop, 69)
   assert.equal(mine(17, 75).drop, 0)
   assert.equal(mine(5).drop, 5)
-  assert.equal(mine(25).drop, 77)
+  assert.equal(mine(25).drop, 78)
   assert.ok(mine(4, 75).seconds < mine(4, 73).seconds)
   assert.ok(mine(3, 72).seconds < mine(3, 70).seconds)
   assert.equal(mine(4, 72).seconds, mine(4).seconds)

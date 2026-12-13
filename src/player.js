@@ -1,10 +1,11 @@
+import { isPlant } from './blocks.js'
 // Coordinates are the center of the player's feet. +Y is up, and the camera
 // looks along -Z at yaw = pitch = 0 (Three.js YXZ Euler order).
 const RADIUS = 0.3,
   HEIGHT = 1.8,
   EPS = 1e-7
 const REACH = 6
-const solid = (id) => id !== 0 && id !== 6 && (id < 23 || id > 25) && id !== 30
+const solid = (id) => id !== 0 && id !== 6 && !isPlant(id)
 
 // AABB with open faces. The epsilon keeps a face resting exactly on a
 // neighboring block from snagging on it during tangential motion.

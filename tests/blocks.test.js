@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { blocks } from '../src/blocks.js'
+import { blocks, isCrop, isPlant } from '../src/blocks.js'
 
 test('block faces never overlap item sprites or animated water', () => {
   assert.deepEqual(
@@ -16,14 +16,40 @@ test('block faces never overlap item sprites or animated water', () => {
 })
 
 test('inventory items use sprite tiles and preserve item IDs', () => {
-  const items = blocks.slice(64)
-  assert.equal(items.length, 14)
+  const items = blocks.filter((block) => block.item)
+  assert.equal(items.length, 16)
   assert.equal(blocks[70].name, 'Wooden Pickaxe')
   assert.equal(blocks[77].name, 'Wheat')
+  assert.equal(blocks[78].name, 'Wheat Seeds')
+  assert.equal(blocks[79].name, 'Wooden Hoe')
   items.forEach((item, index) => {
     assert.equal(item.item, true)
     assert.equal(item.side, 160 + index)
     assert.equal(item.side, item.top)
     assert.equal(item.side, item.bottom)
   })
+})
+
+test('farm and furnace states reuse block faces without overlapping item sprites', () => {
+  const states = blocks.slice(80)
+  assert.equal(states.length, 6)
+  assert.ok(states.every((b) => b.internal && !b.item))
+  assert.deepEqual(
+    states.map((b) => [b.top, b.side, b.bottom]),
+    [
+      [176, blocks[2].side, blocks[2].bottom],
+      [177, 177, 177],
+      [178, 178, 178],
+      [179, 179, 179],
+      [180, 180, 180],
+      [blocks[62].top, 181, blocks[62].bottom]
+    ]
+  )
+})
+
+test('all four planted wheat stages count as plants, harvested wheat and seeds do not', () => {
+  const ids = blocks.map((_, id) => id)
+  assert.deepEqual(ids.filter(isCrop), [81, 82, 83, 84])
+  assert.deepEqual(ids.filter(isPlant), [23, 24, 25, 30, 81, 82, 83, 84])
+  assert.ok(ids.filter(isCrop).every((id) => blocks[id].name === 'Wheat'))
 })

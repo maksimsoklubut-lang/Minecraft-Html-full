@@ -101,7 +101,7 @@ test('survival imports keep item wear, fractional vitals and optional fall heigh
 test('survival imports reject invalid stacks, duplicate tools and mismatched hotbars', () => {
   const invalid = [
     { id: 0 },
-    { id: 78 },
+    { id: 80 },
     { id: '1' },
     { count: 0 },
     { count: 65 },
@@ -112,7 +112,9 @@ test('survival imports reject invalid stacks, duplicate tools and mismatched hot
     { id: 70, wear: 60 },
     { wear: 0.1 },
     { id: 70, count: 2 },
-    { id: 75, count: 2 }
+    { id: 75, count: 2 },
+    { id: 79, count: 2 },
+    { id: 79, wear: 60 }
   ]
   for (const change of invalid) {
     const pack = [...survival.pack]
@@ -121,7 +123,7 @@ test('survival imports reject invalid stacks, duplicate tools and mismatched hot
   }
   assert.throws(() => validateWorld({ ...survival, pack: [] }), /inventory size/)
   assert.throws(() => validateWorld({ ...survival, hotbar: Array(9).fill(0) }), /alignment/)
-  assert.throws(() => validateWorld({ ...survival, hotbar: Array(9).fill(78) }), /hotbar/)
+  assert.throws(() => validateWorld({ ...survival, hotbar: Array(9).fill(80) }), /hotbar/)
 })
 
 test('chests require valid world coordinates and exactly 27 validated slots', () => {
@@ -147,5 +149,93 @@ test('survival vitals and fall height must be bounded and finite', () => {
   }
   for (const peakY of [-1, 301, '1', Infinity]) {
     assert.throws(() => validateWorld({ ...survival, peakY }), /fall height/)
+  }
+})
+
+const farm = {
+  ...survival,
+  hotbar: [78, 79, 0, 0, 0, 0, 0, 0, 0],
+  pack: [{ id: 78, count: 64, wear: 0 }, { id: 79, count: 1, wear: 59 }, ...Array(34).fill(null)],
+  clock: 100.25,
+  edits: {
+    ...survival.edits,
+    '-1,-2': { 16639: 80, 16895: 84 },
+    '1,0': { 16640: 85 }
+  },
+  crops: { '-1,65,-17': { planted: 0.25, duration: 30 } },
+  furnaces: { '16,65,0': { id: 67, count: 2, finish: 106.5 } }
+}
+
+test('Survival imports preserve farm tools, mature crops and active or completed furnace timers', () => {
+  const input = structuredClone(farm)
+  input.crops['-1,65,-17'].extra = true
+  input.furnaces['16,65,0'].extra = true
+  const output = validateWorld(input)
+  assert.deepEqual(output, farm)
+  assert.notEqual(output.crops['-1,65,-17'], input.crops['-1,65,-17'])
+  assert.notEqual(output.furnaces['16,65,0'], input.furnaces['16,65,0'])
+  const ready = structuredClone(farm)
+  ready.edits['1,0'][16640] = 62
+  ready.furnaces['16,65,0'].finish = 99
+  ready.crops['-1,65,-17'] = { planted: 100.25, duration: 60 }
+  ready.edits['-1,-2'][16895] = 81
+  assert.deepEqual(validateWorld(ready), ready)
+  assert.deepEqual(validateWorld({ ...survival, clock: 0 }), { ...survival, clock: 0 })
+})
+
+test('imports reject invalid clocks, malformed timers and noncanonical positions', () => {
+  for (const clock of [undefined, -1, null, NaN, Infinity, '0']) {
+    assert.throws(() => validateWorld({ ...survival, clock, crops: {} }), /clock/)
+    assert.throws(() => validateWorld({ ...survival, clock, furnaces: {} }), /clock/)
+  }
+  for (const kind of ['crops', 'furnaces']) {
+    for (const entry of [
+      null,
+      [],
+      1,
+      JSON.parse('{"__proto__":{}}'),
+      { '1,2.1,3': {} },
+      { '-0,1,2': {} }
+    ])
+      assert.throws(() => validateWorld({ ...survival, clock: 0, [kind]: entry }), /Invalid world/)
+  }
+  for (const bad of [
+    { planted: -1 },
+    { planted: 101 },
+    { planted: NaN },
+    { duration: 0 },
+    { duration: '30' }
+  ]) {
+    const crop = { ...farm.crops['-1,65,-17'], ...bad }
+    assert.throws(
+      () => validateWorld({ ...farm, crops: { '-1,65,-17': crop } }),
+      /planting time|growth duration/
+    )
+  }
+  for (const bad of [{ id: 65 }, { count: 65 }, { count: 0 }, { finish: Infinity }, { finish: 109 }]) {
+    const furnace = { ...farm.furnaces['16,65,0'], ...bad }
+    assert.throws(() => validateWorld({ ...farm, furnaces: { '16,65,0': furnace } }), /furnace contents/)
+  }
+})
+
+test('only Survival edits can contain farm blocks and timers must match their exact cells', () => {
+  for (const id of [80, 81, 82, 83, 84, 85]) {
+    assert.throws(() => validateWorld({ ...world, edits: { '0,0': { 1: id } } }), /block type/)
+    if (id !== 80)
+      assert.throws(() => validateWorld({ ...survival, edits: { '0,0': { 1: id } } }), /block timer/)
+  }
+  for (const id of [64, 78, 79, 86])
+    assert.throws(() => validateWorld({ ...survival, edits: { '0,0': { 1: id } } }), /block type/)
+  for (const crops of [undefined, {}, { '-2,65,-17': farm.crops['-1,65,-17'] }])
+    assert.throws(() => validateWorld({ ...farm, crops }), /block timer/)
+  assert.throws(() => validateWorld({ ...farm, furnaces: {} }), /block timer/)
+  for (const [chunk, index, field] of [
+    ['-1,-2', 16639, /farmland/],
+    ['-1,-2', 16895, /crop block/],
+    ['1,0', 16640, /furnace block/]
+  ]) {
+    const input = structuredClone(farm)
+    input.edits[chunk][index] = 0
+    assert.throws(() => validateWorld(input), field)
   }
 })

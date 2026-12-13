@@ -1,4 +1,4 @@
-import { atlas, blocks } from './blocks.js'
+import { atlas, blocks, isPlant } from './blocks.js'
 import { LiteWorld } from './lite-world.js'
 import { LIGHT_RADIUS } from './lamps.js'
 import { DuskLite } from './dusk-lite.js'
@@ -115,7 +115,7 @@ export class LiteView {
           if (!cells) break
           const id = cells[(y << 8) + ((z & 15) << 4) + (x & 15)]
           if (!id || (id === 6 && underwater)) continue
-          const plant = (id >= 23 && id <= 25) || id === 30
+          const plant = isPlant(id)
           let tu, tv
           if (plant) {
             // A vertical, camera-facing slice through the center of the plant.
@@ -168,7 +168,7 @@ export class LiteView {
             // root of the strength and tint from the linear WebGL shader.
             glow = (1 - nearest / radius2) * (0.54 + 0.46 * shade)
           }
-          if (id !== 32 && id !== 43) shade *= 0.4 + 0.6 * light
+          if (id !== 32 && id !== 43 && id !== 85) shade *= 0.4 + 0.6 * light
           const fog = clamp((t / range - 0.48) / 0.52)
           shade *= 1 - fog
           glow *= 1 - fog

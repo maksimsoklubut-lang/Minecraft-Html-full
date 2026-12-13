@@ -89,3 +89,34 @@ test('a raised platform is used before clearing any blocks in a flooded world', 
   assert.equal(read(record, 0, 65, 0), 0)
   assert.equal(read(record, 0, 66, 0), 0)
 })
+
+test('respawning in a raised wheat field preserves all crops and farmland', () => {
+  const record = fresh(1, true)
+  for (let x = -8; x <= 8; x++) {
+    for (let z = -8; z <= 8; z++) {
+      const changes = (record.edits[key(x, z)] ??= {})
+      const y = x === 0 && z === 0 ? 65 : 64
+      changes[local(x, y, z)] = 80
+      changes[local(x, y + 1, z)] = 84
+    }
+  }
+  const before = structuredClone(record)
+  const { x, y, z } = safeSpawn(record)
+  assert.equal(read(record, Math.floor(x), y, Math.floor(z)), 84)
+  assert.deepEqual(record, before)
+})
+
+test('emergency respawn clears water without deleting a submerged furnace', () => {
+  const record = fresh(1, true)
+  for (let x = -8; x <= 8; x++) {
+    for (let z = -8; z <= 8; z++) {
+      const changes = (record.edits[key(x, z)] ??= {})
+      for (let y = 65; y <= 68; y++) changes[local(x, y, z)] = 6
+    }
+  }
+  record.edits['0,0'][local(0, 66, 0)] = 85
+  assert.equal(safeSpawn(record).y, 67)
+  assert.equal(read(record, 0, 66, 0), 85)
+  assert.equal(read(record, 0, 67, 0), 0)
+  assert.equal(read(record, 0, 68, 0), 0)
+})

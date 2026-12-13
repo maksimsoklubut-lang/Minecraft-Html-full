@@ -39,7 +39,7 @@ function embed(path) {
 embed('src/worker.js')
 embed('main.js')
 code.push('globalThis.mossvaleWorker=scripts["src/worker.js"]', 'await import(scripts["main.js"])')
-const css = (text('style.css') + text('touch.css'))
+const css = (text('style.css') + text('touch.css') + text('furnace.css'))
   .replace('./vendor/ui.woff2', data('vendor/ui.woff2', 'font/woff2'))
   .replace('./assets/valley.webp', data('assets/valley.webp', 'image/webp'))
 const html = text('index.html')

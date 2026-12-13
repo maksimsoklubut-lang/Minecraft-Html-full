@@ -85,20 +85,41 @@ const items = [
   ["Stone Axe", "stone_axe"],
   ["Iron Axe", "iron_axe"],
   ["Bread", "bread"],
-  ["Wheat", "wheat"]
+  ["Wheat", "wheat"],
+  ["Wheat Seeds", "seeds_wheat"],
+  ["Wooden Hoe", "wood_hoe"]
 ]
+
+// Internal block states start at ID 80. Each adds one texture in row 11.
+// Numeric faces reuse an existing atlas tile, e.g. dirt or the furnace top.
+// prettier-ignore
+const states = [
+  ["Farmland", "gravel", "farmland_wet", 2, 2],
+  ["Wheat", "grass", "wheat_stage_0"],
+  ["Wheat", "grass", "wheat_stage_2"],
+  ["Wheat", "grass", "wheat_stage_5"],
+  ["Wheat", "grass", "wheat_stage_7"],
+  ["Burning Furnace", "stone", 62, "furnace_front_on", 62]
+]
+
+export const isCrop = (id) => id >= 81 && id <= 84
+export const isPlant = (id) => (id >= 23 && id <= 25) || id === 30 || isCrop(id)
 
 export const blocks = tiles.map(([name, sound, , side, bottom], id) => ({
   name,
   sound,
   top: id,
   side: side ? 64 + id : id,
-  // Atlas slots 160–191 are reserved for sprites.
+  // Atlas slots 160–191 are reserved for items and internal states.
   bottom: bottom ? 128 + id + (id >= 32 ? 32 : 0) : id
 }))
 items.forEach(([name], index) => {
   const tile = 160 + index
   blocks.push({ name, item: true, top: tile, side: tile, bottom: tile })
+})
+states.forEach(([name, sound, top, side = top, bottom = top], index) => {
+  const face = (tile) => (typeof tile === 'string' ? 176 + index : tile)
+  blocks.push({ name, sound, internal: true, top: face(top), side: face(side), bottom: face(bottom) })
 })
 
 // The same module is imported inside generation workers, without a document.
@@ -126,7 +147,7 @@ function drawIcon(id) {
     }
   }
 
-  if (block.item || [23, 24, 25, 30].includes(id)) {
+  if (block.item || isPlant(id)) {
     face(block.side, 1, 4, 0, 0, 4, 0, 0)
   } else {
     face(block.top, 1, 1.75, 0.875, -1.75, 0.875, 32, 2)
