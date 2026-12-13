@@ -1,4 +1,4 @@
-# Mossvale · Alpha 0.4.0
+# Mossvale · Alpha 0.5.0
 
 A single-player sandbox for desktop and mobile browsers. Farm wheat, smelt ore and craft tools in Survival, or fly and build with 63 blocks in Creative. The interface is in English.
 
@@ -8,11 +8,23 @@ A single-player sandbox for desktop and mobile browsers. Farm wheat, smelt ore a
 
 ## Play
 
-**Try the new farm** by choosing **New World → Survival → Terrain → Lakeside Farm → Create & Play**. Aim at the ripe wheat in front of you and tap **Use** or right-click. The furnace on the right has one iron ingot ready and seven more on the way. Open it and press **Collect**. This option creates a separate Survival world on seed 12345, with tools in your hotbar and extra supplies in the chest.
+**Try the farm** by choosing **New World → Survival → Terrain → Lakeside Farm → Create & Play**. Aim at the ripe wheat in front of you and tap **Use** or right-click. The furnace on the right has one iron ingot ready and seven more on the way. Open it and press **Collect**. This option creates a separate Survival world on seed 12345, with tools in your hotbar and extra supplies in the chest.
 
 Select **New World → Survival → Create & Play** to start gathering resources. Use **Natural** terrain to find ores. **Superflat** has a stone foundation without ore deposits. Type a numeric or text seed, or leave the field blank for a random world. Seed **12345** on Natural terrain includes the lake house.
 
 **Play** resumes the latest world. With no previous saves, it starts the lakeside Creative world. **My Worlds** lists saved worlds and handles backups. Existing Survival worlds keep their progress. Saves from before the mode selector open in Creative.
+
+### Drop and recover items
+
+To try recovery right away, download the optional [Lakeside trail save](https://github.com/maksimsoklubut-lang/Minecraft-Html-full/raw/refs/heads/main/examples/Lakeside-Trail.mossvale.json). Select **My Worlds → Import**, choose the JSON file, then open the new copy. Walk along the planks to pick up an apple, a diamond and an iron ingot. The pack under the gold marker holds a used iron pickaxe, planks and food. This example has **Keep items on death** off.
+
+In Survival, choose a hotbar slot and press **Q** to throw one item or **Shift + Q** to throw the whole stack. On a phone, open **Inventory**, select a stack in your backpack or hotbar, choose **Drop 1** or **Drop stack**, then press **Done**. Walk over an item to pick it up. After throwing something, you have a little over a second to walk away before pickup becomes active.
+
+Mined resources go straight into your bag when there is room. Overflow lands near the broken block. Items float in water and settle when they land. They stay in the world across saves. If you have no room left, move a stack into a chest or drop it elsewhere and come back.
+
+**Keep items on death** is on by default, including in older worlds. You can change it when creating a Survival world or in **Pause → Settings** while playing. Each world remembers its own choice.
+
+With this rule off, death leaves your things together in a floating chest marked with a gold chevron. Follow the arrow at the top of the screen after respawning. It points toward the nearest lost pack and shows distance and any significant height difference. Walk up to it to recover your items. Anything that does not fit remains there. Switching the rule back on affects future deaths only.
 
 ### Survive a night
 
@@ -24,11 +36,11 @@ Pick **New World → Survival**, set **Start time** to **Night**, then choose **
 
 ### Your first tools
 
-1. Aim at the nearby oak and hold **Break** or the left mouse button to collect three logs. Drops go straight to your backpack.
+1. Aim at the nearby oak and hold **Break** or the left mouse button to collect three logs. Each log goes into your backpack if you have space.
 2. Open **Inventory** and select **Oak Planks** three times, then **Stick** and **Crafting Table** once each. Green recipes are available now. The small arrow cycles through wood or fuel options.
 3. Aim at the ground and press **Use** or right-click to place the table. Use it again to craft a **Wooden Pickaxe**.
 4. Mine stone to get cobblestone. At the table, three cobblestone and two sticks make a stone pickaxe. Eight cobblestone make a furnace. Mine iron ore with the stone pickaxe and smelt it using a log or coal. An iron pickaxe can collect gold and diamonds.
-5. Eat apples or turn the nearby hay into wheat and then bread. Food restores hunger and lets you regenerate health. Watch your air underwater and avoid long falls. You keep your items when you respawn.
+5. Eat apples or turn the nearby hay into wheat and then bread. Food restores hunger and lets you regenerate health. Watch your air underwater and avoid long falls. You keep your items when you respawn by default.
 
 Select a stack, then a destination to move or swap items. Check **Split stack** first to move half. Place and use a chest to store up to 27 stacks. Empty it before mining it. Crafting at a table or in your inventory is instant.
 
@@ -77,7 +89,7 @@ Start the local server with the computer's LAN address as the host. For example,
 - PowerShell — `$env:HOST="192.168.1.42"; npm start`
 - macOS or Linux — `HOST=192.168.1.42 npm start`
 
-Then visit `http://192.168.1.42:8080/` on the phone. The development server serves game assets and scripts only. Stop it with Ctrl+C. For hosting on a static HTTPS server, copy index.html, main.js, style.css, touch.css, furnace.css, sw.js and the assets, src and vendor directories. No original archives are needed at runtime.
+Then visit `http://192.168.1.42:8080/` on the phone. The development server serves game assets and scripts only. Stop it with Ctrl+C. For hosting on a static HTTPS server, copy index.html, main.js, style.css, touch.css, furnace.css, loot.css, sw.js and the assets, src and vendor directories. No original archives are needed at runtime.
 
 The service worker caches a complete offline copy after the first successful load on HTTPS or localhost. Bump the cache version in sw.js whenever publishing a new build. Plain HTTP over a LAN generally requires the server to stay online.
 
@@ -95,6 +107,7 @@ The service worker caches a complete offline copy after the first successful loa
 | Place, eat, farm or open a station | Right click | Use in Survival, Place in Creative |
 | Pick a block in Creative | Middle click | Select it in Inventory |
 | Select slot | 1–9 or wheel | Tap the hotbar |
+| Drop one item or a stack in Survival | Q or Shift + Q | Inventory → select item → Drop 1 or Drop stack |
 | Inventory | E | Inventory |
 | Pause | Esc | Pause button |
 | Performance overlay | F3 | Desktop only |
@@ -103,13 +116,15 @@ Aim within six blocks. Hold Shift or Down to build against a workstation. In Cre
 
 ## Saves
 
-IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this browser profile. Survival saves also include health, hunger, air, tool wear, backpack, chest contents, crop growth and furnace queues. Saves are local to the origin and device. Autosave runs every 15 seconds and on pause. Use **Save & Quit** before closing. Export JSON backups through **My Worlds** before clearing site data or changing addresses. Import creates a new copy. Java Edition worlds are incompatible with this format.
+IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this browser profile. Survival saves also include health, hunger, air, tool wear, backpack, chest contents, crop growth, furnace queues, dropped items, lost packs and the death rule. Saves are local to the origin and device. Autosave runs every 15 seconds and on pause. Use **Save & Quit** before closing. Export JSON backups through **My Worlds** before clearing site data or changing addresses. Import creates a new copy. Java Edition worlds are incompatible with this format.
 
 ## Performance
 
 - 16 × 16 × 256 chunks held in typed arrays. A bounded worker pool builds nearby chunks first and transfers completed geometry to the renderer.
 - Hidden faces are discarded. Greedy meshing merges equally lit faces and preserves texture repeats. The atlas uses isolated mip levels and nearest filtering.
 - Underground faces are skipped until digging or moving below ground. Editing rebuilds the dirty chunk and any affected neighbors. Distant GPU buffers are disposed.
+- The game simulates nearby items and draws up to 96 at once. WebGL batches the drops and their markers in one draw call. Software mode shares the depth buffer with night creatures and caches the item sprites.
+- A world holds up to 192 loose stacks and 32 lost packs. At the stack limit, collect some items to make room before throwing more or mining with a full inventory. At the lost pack limit you keep your items on death until a pack is recovered.
 - Both renderers show up to four Dusklings. WebGL batches the models into one draw call. Software mode skips offscreen creatures and stops upward rays above the highest loaded block.
 - Lamps and Glowstone are indexed by chunk. The four nearest sources within 32 blocks cast warm light. Every loaded source provides protection, including across chunk boundaries. Light and protection use a simple radial falloff and range respectively, so walls do not block them.
 - The game checks the next growth or smelting deadline before scanning unfinished tasks. A distant field updates in the save without loading its chunks.
@@ -118,7 +133,7 @@ IndexedDB stores the seed, mode, player, time, hotbar and changed blocks in this
 
 ## Development
 
-`npm test` runs the dependency-free Node tests for generation, meshing, movement, picking, crafting, storage, farming, timed smelting, survival mechanics, night encounters, lighting and save validation. Rebuild the downloadable file with `node tools/portable.js dist/Mossvale.html` when publishing changes. See [TODO.md](TODO.md) and [CHANGELOG.md](CHANGELOG.md) for scope and known limitations.
+`npm test` runs the dependency-free Node tests for generation, meshing, movement, picking, crafting, storage, farming, timed smelting, item physics, pack recovery, survival mechanics, night encounters, lighting and save validation. Rebuild the downloadable file with `node tools/portable.js dist/Mossvale.html` when publishing changes. See [TODO.md](TODO.md) and [CHANGELOG.md](CHANGELOG.md) for scope and known limitations.
 
 The original multipart archives remain unchanged. The small runtime atlas and selected OGG samples were prepared from the supplied 1.12.2 resources. See tools/assets.py for optional regeneration instructions. The menu panorama is a rendering of the starter valley. The game engine, interface, terrain and saves are implemented in JavaScript. No Java installation is required.
 

@@ -28,6 +28,7 @@ TINTS = {
 }
 SOUNDS = {
     'click': 'random/click',
+    'pickup': 'random/pop',
     'hurt': 'damage/hit1',
     'splash': 'liquid/splash',
     'swim': 'liquid/swim1',

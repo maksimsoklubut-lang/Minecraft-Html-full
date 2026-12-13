@@ -11,10 +11,19 @@ export function setVolume(value) {
   if (master) master.gain.value = volume
 }
 
-const levels = { click: 0.45, place: 0.55, break: 0.65, step: 0.28, jump: 0.38, splash: 0.5, hurt: 0.7 }
+const levels = {
+  click: 0.45,
+  pickup: 0.48,
+  place: 0.55,
+  break: 0.65,
+  step: 0.28,
+  jump: 0.38,
+  splash: 0.5,
+  hurt: 0.7
+}
 
 function sampleFor(event, material) {
-  if (event === 'click' || event === 'hurt' || event === 'splash') return event
+  if (event === 'click' || event === 'pickup' || event === 'hurt' || event === 'splash') return event
   if (material === 'water') return 'swim'
   if (material === 'glass') {
     if (event === 'break') return 'glass'

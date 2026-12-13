@@ -18,6 +18,9 @@ export function prepareSurvival(w, farm = false) {
   w.pack = Array(36).fill(null)
   w.pack[8] = { id: 65, count: 3, wear: 0 }
   w.chests = {}
+  w.drops = []
+  w.lostPacks = []
+  w.keepInventory ??= true
   w.crops = {}
   w.furnaces = {}
   w.clock = 0
@@ -52,7 +55,7 @@ export function moveStack(from, i, to, j, half = false) {
   if (a.count === 0) from[i] = null
 }
 
-export function takeBlock(w, world, hit, roll = Math.random) {
+export function takeBlock(w, world, hit, roll = Math.random, ground = null) {
   const { x, y, z, id } = hit
   if (y === 0 || world.get(x, y, z) !== id) return { error: 'Cannot mine here' }
   const key = chestKey(hit)
@@ -71,12 +74,20 @@ export function takeBlock(w, world, hit, roll = Math.random) {
   const max = isCrop(id) ? 0 : durability(tool?.id || 0)
   const broken = max > 0 && ++next[w.slot].wear >= max
   if (broken) next[w.slot] = null
-  if (loot && add(next, loot, loot === 65 ? 1 : count)) return { error: 'Backpack full' }
-  if (id === 84 && add(next, 78, 2)) return { error: 'Backpack full' }
+  const extra = []
+  function gather(item, qty) {
+    const left = add(next, item, qty)
+    if (left) extra.push({ id: item, count: left, wear: 0 })
+  }
+  if (loot) gather(loot, loot === 65 ? 1 : count)
+  if (id === 84) gather(78, 2)
+  if (extra.length && !ground?.room(extra.length))
+    return { error: ground ? 'Pick up dropped items first' : 'Backpack full' }
   if (!world.set(x, y, z, 0)) return { error: 'Cannot mine here' }
+  for (const stack of extra) ground.leave(stack, x + 0.5, y + 0.2, z + 0.5)
   if (id === 63) delete w.chests[key]
   if (isCrop(id)) delete w.crops[key]
   w.pack = next
   syncBelt(w)
-  return { loot, broken }
+  return extra.length ? { loot, broken, dropped: true } : { loot, broken }
 }

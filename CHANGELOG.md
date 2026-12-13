@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — Lost packs
+
+- Added single-item and whole-stack drops to the Survival inventory on phones and desktop. Q drops one item and Shift + Q drops the stack.
+- Added gravity, floating in water, stack merging, automatic pickup, a pickup sound and visible items when mined resources overflow a full backpack.
+- Added **Keep items on death** to new Survival worlds and the pause settings. Existing worlds default to keeping their items. When disabled, items stay in a recoverable pack and a gold arrow guides you back.
+- Saved and validated dropped items, pack contents, tool wear and the death rule. Recovering a full pack can take multiple trips if you have little space.
+- Batched drops into a single WebGL draw and reused the software depth buffer to hide items behind terrain. Updated the folder cache and standalone HTML.
+
 ## 0.4.0 — Wheat and furnaces
 
 - Added Lakeside Farm to the Survival terrain selector. It starts beside an irrigated field with a working furnace, supplies and a pier.

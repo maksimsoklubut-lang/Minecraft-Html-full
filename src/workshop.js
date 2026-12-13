@@ -40,7 +40,7 @@ function candidates(w, station, furnaceKey) {
   return [...groups.values()].map((group) => group.sort(sort)).sort((a, b) => sort(a[0], b[0]))
 }
 
-export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange) {
+export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange, onDrop) {
   const pack = w.pack
   const smelting = station === 'furnace'
   let selected = null
@@ -65,7 +65,14 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange) {
         }
       </section>
     </div>
-    <div class="store-actions"><p id="craftNote" role="status"></p><button id="back" class="btn green">Done</button></div>`,
+    <div class="store-actions">
+      <p id="craftNote" role="status"></p>
+      <div id="dropActions" role="group" aria-label="Drop items" hidden>
+        <button type="button" class="btn" id="dropOne">Drop 1</button>
+        <button type="button" class="btn danger" id="dropStack">Drop stack</button>
+      </div>
+      <button id="back" class="btn green">Done</button>
+    </div>`,
     done
   )
   $('panel').classList.add('workshop')
@@ -91,6 +98,25 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange) {
     }
     refresh(moving)
   }
+  function drop(wholeStack) {
+    if (!onDrop || selected?.[0] !== pack) return
+    const index = selected[1]
+    const stack = pack[index]
+    if (!stack) return
+    const count = wholeStack ? stack.count : 1
+    const error = onDrop(index, wholeStack)
+    if (error) {
+      $('pickNote').textContent = error
+      return
+    }
+    if (!pack[index]) selected = null
+    $('split').checked = false
+    $('craftNote').textContent = 'Dropped ' + count + ' × ' + blocks[stack.id].name
+    chosen.clear()
+    refresh()
+  }
+  $('dropOne').onclick = () => drop(false)
+  $('dropStack').onclick = () => drop(true)
   function grid(el, bag, start, end) {
     for (let i = start; i < end; i++) {
       const b = stackAt(el, i - start, bag[i])
@@ -170,8 +196,12 @@ export function workshop(w, station, chest, done, furnaceKey, onFurnaceChange) {
     grid($('packGrid'), pack, 9, 36)
     grid($('survivalBelt'), pack, 0, 9)
     const source = selected && selected[0][selected[1]]
+    const canDrop = !!onDrop && !!source && selected[0] === pack
+    $('dropActions').hidden = !canDrop
+    $('craftNote').hidden = canDrop
+    if (canDrop) $('dropStack').disabled = source.count === 1
     $('pickNote').textContent = source
-      ? blocks[source.id].name + ' · Select a destination'
+      ? blocks[source.id].name + ' × ' + source.count + ' · Select a destination'
       : 'Select a stack, then a destination.'
     if (chest) grid($('chestGrid'), chest, 0, 27)
     else if (updateRecipes) showRecipes()

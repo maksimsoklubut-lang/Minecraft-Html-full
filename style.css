@@ -909,7 +909,7 @@ nav .extras {
   #panel:has(.modes) select {
     max-width: 68%;
   }
-  #panel:has(.modes) #description {
+  #panel:has(.modes) .world-rules {
     grid-row: 3;
     grid-column: 1;
   }

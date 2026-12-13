@@ -2,6 +2,7 @@ import { atlas, blocks, isPlant } from './blocks.js'
 import { LiteWorld } from './lite-world.js'
 import { LIGHT_RADIUS } from './lamps.js'
 import { DuskLite } from './dusk-lite.js'
+import { LootLite } from './loot-lite.js'
 
 // Compatibility renderer for mobile file viewers with no WebGL. Each ray
 // steps between voxel faces. Keep the hot loop allocation-free, sampling
@@ -11,6 +12,7 @@ const top = blocks.map((b) => b.top),
   bottom = blocks.map((b) => b.bottom)
 const clamp = (x) => Math.max(0, Math.min(1, x))
 const floor = Math.floor
+const empty = []
 export class LiteView {
   constructor(canvas) {
     this.lite = true
@@ -41,7 +43,7 @@ export class LiteView {
     this.canvas.height = h
     this.image = this.ctx.createImageData(w, h)
   }
-  draw(player, hit, time, clock, radius, clouds, mobs = []) {
+  draw(player, hit, time, clock, radius, clouds, mobs = empty, loot = empty) {
     const { width: w, height: h, data } = this.image
     const { grid, x: cx, z: cz } = this.world,
       tex = this.texture
@@ -59,8 +61,19 @@ export class LiteView {
     const fogG = underwater ? 87 : 52 + 178 * light
     const fogB = underwater ? 154 : 92 + 163 * light
     const frame = 224 + (floor(clock * 10) % 32)
-    if (mobs.length) this.dusk ??= new DuskLite()
-    const depth = mobs.length && this.dusk.prepare(mobs, player, this.image, this.focal, range)
+    if (mobs.length) {
+      this.dusk ??= new DuskLite()
+      this.dusk.depth = this.depth
+    }
+    if (loot.length) this.loot ??= new LootLite(tex)
+    const mobDepth = mobs.length && this.dusk.prepare(mobs, player, this.image, this.focal, range)
+    const lootVisible =
+      loot.length && this.loot.prepare(loot, player, this.image, this.focal, range, clock)
+    // Both passes use the terrain's inverse depth. Skip the per-pixel
+    // stores entirely when no mobs or drops are in the camera frustum.
+    if (mobDepth) this.depth = mobDepth
+    else if (lootVisible && this.depth?.length !== w * h) this.depth = new Float32Array(w * h)
+    const depth = (mobDepth || lootVisible) && this.depth
     const ceiling = this.world.ceiling ?? 255
     const offset = 12 - cx - 5 * cz
     const lights = this.world.lamps.nearest(ox, oy, oz)
@@ -196,7 +209,8 @@ export class LiteView {
         data[out++] = 255
       }
     }
-    if (depth) this.dusk.draw(clock, fogR, fogG, fogB)
+    if (mobDepth) this.dusk.draw(clock, fogR, fogG, fogB)
+    if (lootVisible) this.loot.draw(depth, fogR, fogG, fogB)
     this.ctx.putImageData(this.image, 0, 0)
     return light
   }

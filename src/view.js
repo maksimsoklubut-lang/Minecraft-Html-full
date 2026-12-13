@@ -1,6 +1,7 @@
 import { asset } from './files.js'
 import * as T from '../vendor/three.js'
 import { blocks } from './blocks.js'
+import { LootView } from './loot-view.js'
 import { World } from './world.js'
 
 // The sky is a single draw. Work in rays rather than screen space so the
@@ -72,6 +73,7 @@ function skyDome() {
   return sky
 }
 
+const empty = []
 export class View {
   constructor(canvas) {
     this.renderer = new T.WebGLRenderer({
@@ -149,6 +151,7 @@ export class View {
   }
   load(record, onError) {
     this.chips.visible = false
+    this.loot?.update([])
     this.world?.dispose()
     this.target.visible = false
     return (this.world = new World(this.scene, this.atlas, record, onError))
@@ -162,7 +165,7 @@ export class View {
     this.camera.aspect = innerWidth / innerHeight
     this.camera.updateProjectionMatrix()
   }
-  draw(player, hit, time, clock, radius, clouds) {
+  draw(player, hit, time, clock, radius, clouds, mobs = empty, loot = empty) {
     const { camera, scene, sky, renderer, world, target } = this
     camera.position.set(player.x, player.eyeY, player.z)
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
@@ -209,6 +212,8 @@ export class View {
       lampCenters.value[i * 3 + 2] = sources[i].z
     }
     this.animateChips(clock)
+    if (loot.length) this.loot ??= new LootView(scene, this.atlas)
+    this.loot?.update(loot, clock, camera, daylight)
     renderer.render(scene, camera)
     return daylight
   }

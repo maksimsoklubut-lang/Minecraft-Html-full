@@ -4,6 +4,7 @@ import { Player } from './src/player.js'
 import { safeSpawn } from './src/spawn.js'
 import { Vitals, newVitals } from './src/vitals.js'
 import { meters } from './src/meters.js'
+import { GroundItems, bearing } from './src/loot.js'
 import { Production } from './src/production.js'
 import { mine } from './src/items.js'
 import { chestKey, stationFor, spend, takeBlock } from './src/survival.js'
@@ -81,6 +82,17 @@ const input = setupInput(canvas, {
   cancelBreak,
   slot,
   inventory: bag,
+  drop(all) {
+    if (!ground) return
+    cancelBreak()
+    const stack = record.pack[record.slot]
+    const count = all ? stack?.count : 1
+    const err = ground.toss(player, record.slot, all)
+    if (err) return itemLabel(err)
+    slot(record.slot, true)
+    swing()
+    itemLabel('Dropped ' + count + ' × ' + blocks[stack.id].name)
+  },
   cycle: (direction) => slot((record.slot + direction + 9) % 9),
   flight: () => {
     if (vitals) return
@@ -92,7 +104,8 @@ const input = setupInput(canvas, {
   }
 })
 const selected = () => record.hotbar[record.slot]
-let production,
+let ground,
+  production,
   furnaceTimer,
   harvested = false
 let vitals = null,
@@ -109,6 +122,9 @@ function itemLabel(text) {
 function slot(index, silent = false) {
   cancelBreak()
   record.slot = index
+  refreshHeld(silent)
+}
+function refreshHeld(silent) {
   slots($('hotbar'), record, slot)
   const id = selected()
   const held = $('held')
@@ -150,12 +166,13 @@ function finishBreak(hit) {
   const { x, y, z, id } = hit
   if (vitals) {
     cancelBreak()
-    const { error, loot, broken } = takeBlock(record, world, hit)
+    const { error, loot, broken, dropped } = takeBlock(record, world, hit, Math.random, ground)
     if (error) return itemLabel(error)
     vitals.activity()
     slot(record.slot, true)
     if (isCrop(id)) harvested = true
-    if (id === 84) itemLabel('+1 Wheat · +2 Wheat Seeds')
+    if (dropped) itemLabel('Backpack full · Items on ground')
+    else if (id === 84) itemLabel('+1 Wheat · +2 Wheat Seeds')
     else if (broken) itemLabel('Tool broke')
     else if (loot) itemLabel('+1 ' + blocks[loot].name)
   } else if (y === 0 || !world.set(x, y, z, 0)) return
@@ -187,7 +204,10 @@ function strike(mob) {
   else chime(true)
   if (result !== 'hit') {
     slot(record.slot, true)
-    itemLabel(result === 'full' ? 'Backpack full' : '+1 Glowstone · Place for protection')
+    if (result === 'full') {
+      const dropped = ground.leave({ id: 43, count: 1, wear: 0 }, mob.x, mob.y, mob.z)
+      itemLabel(dropped ? 'Glowstone on ground' : 'Backpack full')
+    } else itemLabel('+1 Glowstone · Place for protection')
   }
 }
 function action(kind, repeated = false) {
@@ -353,6 +373,43 @@ function encounterHud(mob) {
   }
   if (mob && enemy.dataset.hp !== String(mob.hp)) enemy.dataset.hp = mob.hp
 }
+function updateLoot(dt) {
+  const change = ground.update(dt, player)
+  if (change?.received) {
+    refreshHeld(true)
+    if (change.recovered) {
+      chime(true)
+      itemLabel(change.full ? 'Recovered some items · Backpack full' : 'Backpack recovered')
+    } else {
+      play('pickup')
+      const name = change.kind > 0 ? blocks[change.kind].name : 'items'
+      itemLabel('+' + change.received + ' ' + name + (change.full ? ' · Backpack full' : ''))
+    }
+  } else if (change?.full) itemLabel('Backpack full · Free a slot to collect')
+  const target = ground.nearest
+  const badge = $('waypoint')
+  if (badge.hidden === !!target) badge.hidden = !target
+  if (!target) return
+  const { angle, height, distance } = bearing(player, target)
+  const arrow = badge.firstElementChild
+  const rotation = 'rotate(' + angle + 'deg)'
+  if (arrow.style.transform !== rotation) arrow.style.transform = rotation
+  const label = badge.lastElementChild
+  const text =
+    'Pack · ' +
+    distance +
+    ' m' +
+    (Math.abs(height) > 1 ? ' · ' + Math.abs(height) + (height > 0 ? ' up' : ' down') : '')
+  if (label.textContent !== text) label.textContent = text
+}
+
+function lootPrompt() {
+  const d = ground.focus
+  if (!d) return ''
+  const name = d.items ? 'Lost pack' : blocks[d.id].name + (d.count > 1 ? ' × ' + d.count : '')
+  return name + (ground.full ? ' · Backpack full' : ' · Walk closer')
+}
+
 function frame(now) {
   if (!active()) return
   const dt = Math.max(0, (now - last) / 1000)
@@ -382,19 +439,30 @@ function frame(now) {
     meters(record.vitals)
     if (before > record.vitals.health) play('hurt')
     if (cause) return death(cause)
+    updateLoot(step)
     dig(step, hit)
-    const prompt =
-      hit && !controls.down
-        ? production.prompt(hit, selected()) ||
-          (stationFor(hit.id) ? 'Use · ' + blocks[hit.id].name : '')
-        : ''
+    const prompt = mob
+      ? ''
+      : (hit && !controls.down
+          ? production.prompt(hit, selected()) ||
+            (stationFor(hit.id) ? 'Use · ' + blocks[hit.id].name : '')
+          : '') || lootPrompt()
     if ($('prompt').textContent !== prompt) $('prompt').textContent = prompt
   }
   world.move(player.x, player.z, settings.distance, player.eyeY)
   animals?.update(step, player, world.get, light)
   if (night?.mobs.length && !view.lite) duskView ??= new DuskView(view.scene)
   duskView?.update(night.mobs, elapsed)
-  light = view.draw(player, hit, record.time, elapsed, settings.distance, settings.clouds, night?.mobs)
+  light = view.draw(
+    player,
+    hit,
+    record.time,
+    elapsed,
+    settings.distance,
+    settings.clouds,
+    night?.mobs,
+    ground?.visible
+  )
   frameId = requestAnimationFrame(frame)
 }
 function resume() {
@@ -428,6 +496,8 @@ function stop(next) {
   cancelAnimationFrame(frameId)
   cancelBreak()
   $('prompt').textContent = ''
+  $('waypoint').hidden = true
+  $('notice').hidden = true
   input.reset()
   $('hud').hidden = true
   clearTimeout(hintTimer)
@@ -436,10 +506,17 @@ function stop(next) {
 function bag(station = 'hand', key = null) {
   if (!active() && mode !== 'pause') return
   stop('bag')
-  $('notice').hidden = true
   if (!vitals) return inventory(record, resume)
   const chest = station === 'chest' ? (record.chests[key] ??= Array(27).fill(null)) : null
-  const update = workshop(record, station, chest, resume, key, () => production.syncFurnace(key))
+  const update = workshop(
+    record,
+    station,
+    chest,
+    resume,
+    key,
+    () => production.syncFurnace(key),
+    (i, all) => ground.toss(player, i, all)
+  )
   if (station === 'furnace') {
     // Keep smelting while the player watches the output tray, but leave
     // combat, physics and the world renderer paused behind the menu.
@@ -456,13 +533,21 @@ function bag(station = 'hand', key = null) {
 }
 function death(cause) {
   stop('death')
+  ground.onDeath(player)
   save()
   modal(
     'You Died',
-    '<p id="cause"></p><p>Your items will stay with you.</p><button class="btn green" id="respawn">Respawn</button><button class="btn" id="goHome">Save &amp; Quit</button>',
+    '<p id="cause"></p><p id="recovery"></p><button class="btn green" id="respawn">Respawn</button><button class="btn" id="goHome">Save &amp; Quit</button>',
     null
   )
   $('cause').textContent = cause
+  $('recovery').textContent = record.keepInventory
+    ? 'Your items will stay with you.'
+    : record.pack.some(Boolean)
+      ? 'All lost pack slots are in use. Your items will stay with you.'
+      : record.lostPacks.length
+        ? 'Follow the gold arrow and walk up to your pack to recover your items.'
+        : 'Your backpack was empty.'
   $('respawn').onclick = () => {
     const w = record
     w.player = safeSpawn(w)
@@ -515,7 +600,7 @@ function quit() {
   duskView = night = null
   encounterHud(null)
   world?.dispose()
-  world = record = player = vitals = production = null
+  world = record = player = vitals = production = ground = null
   meters(null)
   if (view) view.world = null
   close()
@@ -539,10 +624,14 @@ function pause() {
   $('resume').onclick = resume
   $('bag').onclick = () => bag()
   $('prefs').onclick = () =>
-    options(() => {
-      scale = settings.scale / 100
-      pause()
-    })
+    options(
+      () => {
+        scale = settings.scale / 100
+        pause()
+      },
+      false,
+      record
+    )
   $('guide').onclick = () => controls(pause)
   $('exit').onclick = () => saveAndQuit(pause)
 }
@@ -603,6 +692,7 @@ async function start(data) {
     player = new Player(record.player || safeSpawn(record))
     if (record.mode === 'survival') {
       production = new Production(record, world)
+      ground = new GroundItems(record, world)
       vitals = new Vitals(record.vitals)
       night = new Night(record, world)
       vitals.peakY = record.peakY ?? null
@@ -619,9 +709,11 @@ async function start(data) {
       }
       try {
         resume()
+        if (vitals && record.vitals.health === 0) return death('You died.')
         if (vitals && !record.player && !(settings.hostiles && nightTime(record.time)))
           notify('Hold Break on a log, then open Inventory.')
-        else if (view.lite) notify('Compatibility mode · Short view distance')
+        else if (view.lite && !record.lostPacks?.length)
+          notify('Compatibility mode · Short view distance')
       } catch (error) {
         fail(error)
         return

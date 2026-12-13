@@ -1,3 +1,4 @@
+import { DROP_LIMIT, PACK_LIMIT } from './loot.js'
 import { durability } from './items.js'
 import { validFurnace } from './furnace.js'
 
@@ -113,18 +114,32 @@ function editedBlock(edits, x, y, z) {
   return edits[chunk]?.[y * 256 + (z & 15) * 16 + (x & 15)]
 }
 
+function stack(item) {
+  check(plain(item), 'inventory slot')
+  const { id, count, wear } = item
+  check(integer(id, 1, 79), 'item ID')
+  const maxUses = durability(id)
+  check(integer(count, 1, maxUses ? 1 : 64), 'stack size')
+  check(integer(wear, 0, maxUses ? maxUses - 1 : 0), 'item wear')
+  return { id, count, wear }
+}
+
 function inventory(items, size) {
   check(Array.isArray(items) && items.length === size, 'inventory size')
-  return Array.from(items, (item) => {
-    if (item === null) return null
-    check(plain(item), 'inventory slot')
-    const { id, count, wear } = item
-    check(integer(id, 1, 79), 'item ID')
-    const maxUses = durability(id)
-    check(integer(count, 1, maxUses ? 1 : 64), 'stack size')
-    check(integer(wear, 0, maxUses ? maxUses - 1 : 0), 'item wear')
-    return { id, count, wear }
-  })
+  return Array.from(items, (item) => (item === null ? null : stack(item)))
+}
+
+function lootPosition(entry) {
+  check(plain(entry), 'loot entry')
+  const { x, y, z } = entry
+  check(
+    [x, z].every((n) => Number.isFinite(n) && Math.abs(n) < 2 ** 31) &&
+      Number.isFinite(y) &&
+      y >= 0 &&
+      y <= 300,
+    'loot position'
+  )
+  return { x, y, z }
 }
 
 function survivalData(record, edits) {
@@ -147,6 +162,29 @@ function survivalData(record, edits) {
     chests[key] = inventory(record.chests[key], 27)
   }
   const data = { pack, vitals: { health, hunger, air }, chests }
+  const { keepInventory, drops, lostPacks } = record
+  if (keepInventory !== undefined) {
+    check(typeof keepInventory === 'boolean', 'keep inventory setting')
+    data.keepInventory = keepInventory
+  }
+  if (drops !== undefined) {
+    check(Array.isArray(drops) && drops.length <= DROP_LIMIT, 'dropped items')
+    data.drops = Array.from(drops, (drop) => {
+      const location = lootPosition(drop)
+      const { delay } = drop
+      check(Number.isFinite(delay) && delay >= 0 && delay <= 2, 'pickup delay')
+      return { ...location, ...stack(drop), delay }
+    })
+  }
+  if (lostPacks !== undefined) {
+    check(Array.isArray(lostPacks) && lostPacks.length <= PACK_LIMIT, 'lost packs')
+    data.lostPacks = Array.from(lostPacks, (bag) => {
+      const location = lootPosition(bag)
+      const { items } = bag
+      check(Array.isArray(items) && integer(items.length, 1, 36), 'lost pack contents')
+      return { ...location, items: Array.from(items, stack) }
+    })
+  }
   const { peakY } = record
   if (peakY !== undefined) {
     check(peakY === null || (Number.isFinite(peakY) && peakY >= 0 && peakY <= 300), 'fall height')

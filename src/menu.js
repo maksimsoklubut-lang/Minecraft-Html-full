@@ -45,7 +45,8 @@ function makeWorld(
   flat = false,
   mode = 'creative',
   time = 0.09,
-  farm = false
+  farm = false,
+  keepInventory = true
 ) {
   const w = {
     mode,
@@ -60,7 +61,9 @@ function makeWorld(
     slot: 0,
     edits: {}
   }
-  return mode === 'survival' ? prepareSurvival(w, farm) : w
+  if (mode !== 'survival') return w
+  w.keepInventory = keepInventory
+  return prepareSurvival(w, farm)
 }
 function seedNumber(value) {
   if (!value) return crypto.getRandomValues(new Int32Array(1))[0]
@@ -93,7 +96,7 @@ function apply() {
     localStorage.setItem('mossvale.settings', JSON.stringify(settings))
   } catch {}
 }
-export function options(done, title = false) {
+export function options(done, title = false, world = null) {
   const sliders = [
     ['distance', 'Chunk radius', 2, 9, 1, ''],
     ['scale', 'Resolution', 50, 100, 5, '%'],
@@ -123,9 +126,18 @@ export function options(done, title = false) {
             `<label>${label}<input type="checkbox" id="${id}" ${settings[id] ? 'checked' : ''}></label>`
         )
         .join('') +
+      (world?.mode === 'survival'
+        ? '<label>Keep items on death<input type="checkbox" id="keepInventory"></label>'
+        : '') +
       '<button class="btn green" id="back">Done</button>',
     done
   )
+  if ($('keepInventory')) {
+    $('keepInventory').checked = world.keepInventory
+    $('keepInventory').onchange = () => {
+      world.keepInventory = $('keepInventory').checked
+    }
+  }
   for (const [id, , , , , suffix] of sliders) {
     $(id).oninput = () => {
       settings[id] = +$(id).value
@@ -147,6 +159,7 @@ export function controls(done) {
     ['Middle click', 'Pick block'],
     ['1–9 / wheel', 'Select slot'],
     ['E', 'Inventory'],
+    ['Q / Shift + Q', 'Drop one / stack'],
     ['Space', 'Jump / ascend'],
     ['Shift', 'Sneak / descend'],
     ['Ctrl', 'Sprint'],
@@ -156,7 +169,7 @@ export function controls(done) {
   ]
   modal(
     'How to Play',
-    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><p>Craft a wooden hoe at a table. Use it on grass or dirt and plant wheat seeds. Get seeds from tall grass or craft them from wheat. Water within four blocks halves the growing time. Use ripe wheat to harvest.</p><p>Choose a furnace recipe to start smelting. Return to the furnace and press Collect for finished items.</p><div class="keylist">' +
+    '<p>Aim at a block within six blocks. In Survival, hold Break to collect logs, then open Inventory to craft planks and a table. Place the table, aim at it and press Use to make tools.</p><p>At night, aim at a Duskling and hold Attack or left click. Three hits give you Glowstone. Place Glowstone or a Lamp to keep Dusklings six blocks away.</p><p>Craft a wooden hoe at a table. Use it on grass or dirt and plant wheat seeds. Get seeds from tall grass or craft them from wheat. Water within four blocks halves the growing time. Use ripe wheat to harvest.</p><p>Choose a furnace recipe to start smelting. Return to the furnace and press Collect for finished items.</p><p>In Inventory, select a stack to drop one item or the whole stack. Walk over items to pick them up. Turn off Keep items on death to leave your backpack where you fall. Follow the gold arrow to recover it.</p><div class="keylist">' +
       pairs
         .flat()
         .map((text) => '<span>' + text + '</span>')
@@ -215,7 +228,9 @@ export function bindMenu(start) {
     modal(
       'New World',
       `<div class="row modes"><button class="btn green" id="survival">Survival</button><button class="btn" id="creative">Creative</button></div>
-      <p id="description"></p>
+      <div class="world-rules"><p id="description"></p>
+        <label id="deathRule">Keep items on death<input type="checkbox" id="keepInventory" checked></label>
+      </div>
       <input id="name" maxlength="60" aria-label="World name" value="New World">
       <input id="seed" placeholder="Seed (leave blank for random)" aria-label="Seed" maxlength="64">
       <label class="terrain">Terrain<select id="type"><option>Natural</option><option>Superflat</option><option id="farm" value="farm">Lakeside Farm</option></select></label>
@@ -242,12 +257,13 @@ export function bindMenu(start) {
         if ($('name').value === (farm ? 'New World' : 'Lakeside Farm'))
           $('name').value = farm ? 'Lakeside Farm' : 'New World'
       }
+      $('deathRule').hidden = mode !== 'survival'
       $('description').textContent = farm
-        ? 'Harvest wheat and collect iron from the furnace on your right.'
+        ? 'Harvest wheat and smelt iron by the lake.'
         : mode === 'survival' && $('startTime').selectedIndex === 1 && settings.hostiles
           ? 'Face Dusklings at night. Place Glowstone for protection.'
           : mode === 'survival'
-            ? 'Gather wood, craft tools and find food. Keep items on death.'
+            ? 'Gather wood, craft tools and find food.'
             : 'Build freely with unlimited blocks and flight.'
     }
     $('type').onchange = $('startTime').onchange = () => choose(mode)
@@ -264,7 +280,8 @@ export function bindMenu(start) {
           $('type').selectedIndex === 1,
           mode,
           $('startTime').selectedIndex === 1 ? 0.66 : hasFarm() ? 0.065 : 0.09,
-          hasFarm()
+          hasFarm(),
+          $('keepInventory').checked
         )
       )
   }

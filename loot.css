@@ -1,0 +1,100 @@
+/* Share the workshop footer with the crafting note so selecting a stack
+   never pushes the slots or recipes off a short screen. */
+#dropActions {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  max-width: 290px;
+}
+#panel.workshop #dropActions .btn {
+  flex: 1;
+  width: auto;
+  white-space: nowrap;
+  padding-inline: 8px;
+}
+#panel.workshop #dropActions #dropStack {
+  flex: 1.4;
+}
+#dropStack:disabled {
+  --base: #51454a;
+  --light: #695b60;
+  --rim: #41383b;
+  --bottom: #352c30;
+  color: #ccbfc1;
+  text-shadow: 0 2px #332731;
+  cursor: default;
+  filter: none;
+  transform: none;
+}
+@media (max-width: 420px) {
+  #dropActions {
+    gap: 4px;
+    font-size: 18px;
+  }
+  #panel.workshop #dropActions .btn {
+    padding-inline: 5px;
+  }
+}
+.world-rules {
+  display: grid;
+  gap: 8px;
+}
+.world-rules #description {
+  min-height: 0;
+}
+#deathRule {
+  font-size: 21px;
+  justify-content: center;
+  color: #fff1b7;
+}
+#deathRule input {
+  margin: 0;
+}
+#waypoint {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  padding: 4px 9px;
+  white-space: nowrap;
+  border: 2px solid #392516;
+  color: #ffdf92;
+  background: #281d1ddd;
+  box-shadow: inset 0 2px #f9d56d55;
+}
+#waypoint svg {
+  width: 19px;
+  height: 19px;
+  filter: drop-shadow(0 1px #110c06);
+}
+@media (max-width: 600px) {
+  #waypoint {
+    top: calc(72px + env(safe-area-inset-top));
+    left: auto;
+    right: 12px;
+    transform: none;
+    font-size: 17px;
+  }
+}
+@media (max-height: 460px) and (orientation: landscape) {
+  .world-rules {
+    gap: 4px;
+  }
+  .world-rules #description {
+    font-size: 17px;
+  }
+  #deathRule {
+    font-size: 19px;
+  }
+  #deathRule input {
+    width: 20px;
+    height: 20px;
+  }
+  #waypoint {
+    font-size: 17px;
+  }
+}

@@ -19,7 +19,7 @@ createServer(async (req, res) => {
     let path = new URL(req.url, 'http://localhost').pathname
     if (path === '/') path = '/index.html'
     if (
-      !/^\/(index\.html|main\.js|touch\.css|furnace\.css|style\.css|sw\.js|(src|vendor|assets)\/[\w./-]+)$/.test(
+      !/^\/(index\.html|main\.js|touch\.css|furnace\.css|loot\.css|style\.css|sw\.js|(src|vendor|assets)\/[\w./-]+)$/.test(
         path
       ) ||
       !types[extname(path)]

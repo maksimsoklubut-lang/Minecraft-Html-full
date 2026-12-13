@@ -6,6 +6,7 @@ const keys = new Set([
   'Space',
   'KeyF',
   'KeyE',
+  'KeyQ',
   'F3',
   'ShiftLeft',
   'ShiftRight',
@@ -74,6 +75,7 @@ export function setupInput(canvas, callbacks) {
     held.add(e.code)
     if (slot) callbacks.slot(Number(e.code.slice(-1)) - 1)
     if (e.code === 'KeyE') callbacks.inventory()
+    if (e.code === 'KeyQ') callbacks.drop(e.shiftKey)
     if (e.code === 'KeyF') callbacks.flight()
     if (e.code === 'F3') callbacks.debug()
     if (e.code === 'Space') {

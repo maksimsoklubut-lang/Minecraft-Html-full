@@ -239,3 +239,90 @@ test('only Survival edits can contain farm blocks and timers must match their ex
     assert.throws(() => validateWorld(input), field)
   }
 })
+
+const ground = { x: -0.75, y: 66.125, z: 31.25 }
+const dropped = { ...ground, id: 79, count: 1, wear: 42, delay: 0.75 }
+const lost = {
+  ...ground,
+  items: [
+    { id: 78, count: 64, wear: 0 },
+    { id: 72, count: 1, wear: 250 }
+  ]
+}
+
+test('Survival imports preserve dropped tools, recovery packs and the death rule without sharing data', () => {
+  const saved = { ...farm, keepInventory: false, drops: [dropped], lostPacks: [lost] }
+  const input = JSON.parse(JSON.stringify(saved))
+  input.drops[0].vx = 1
+  input.drops[0].items = []
+  input.lostPacks[0].extra = true
+  input.lostPacks[0].items[0].extra = true
+  const restored = validateWorld(input)
+  assert.deepEqual(restored, saved)
+  assert.notEqual(restored.drops, input.drops)
+  assert.notEqual(restored.drops[0], input.drops[0])
+  assert.notEqual(restored.lostPacks, input.lostPacks)
+  assert.notEqual(restored.lostPacks[0], input.lostPacks[0])
+  assert.notEqual(restored.lostPacks[0].items, input.lostPacks[0].items)
+  assert.notEqual(restored.lostPacks[0].items[0], input.lostPacks[0].items[0])
+  assert.deepEqual(validateWorld(restored), saved)
+})
+
+test('old worlds, partial Survival upgrades and Creative imports retain their own fields', () => {
+  for (const fields of [{}, { keepInventory: true }, { drops: [] }, { lostPacks: [] }]) {
+    const input = { ...survival, ...fields }
+    assert.deepEqual(validateWorld(input), input)
+  }
+  assert.deepEqual(
+    validateWorld({ ...world, keepInventory: true, drops: [dropped], lostPacks: [lost] }),
+    world
+  )
+})
+
+test('loot limits accept boundary values and reject excessive counts, invalid rules and pickup delays', () => {
+  const saved = {
+    ...survival,
+    drops: Array(192).fill({ ...dropped, y: 0, delay: 0 }),
+    lostPacks: Array(32).fill({ ...lost, y: 300, items: Array(36).fill(lost.items[0]) })
+  }
+  saved.drops[191] = { ...dropped, delay: 2 }
+  assert.deepEqual(validateWorld(saved), saved)
+  for (const keepInventory of [null, 1, 'false', {}])
+    assert.throws(() => validateWorld({ ...survival, keepInventory }), /keep inventory/)
+  for (const drops of [null, {}, Array(193).fill(dropped), Array(2), [null]])
+    assert.throws(() => validateWorld({ ...survival, drops }), /Invalid world/)
+  for (const lostPacks of [false, null, {}, Array(33).fill(lost), Array(2), [[]]])
+    assert.throws(() => validateWorld({ ...survival, lostPacks }), /Invalid world/)
+  for (const delay of [undefined, '1', null, NaN, Infinity, -0.1, 2.001])
+    assert.throws(() => validateWorld({ ...survival, drops: [{ ...dropped, delay }] }), /pickup delay/)
+})
+
+test('all loot needs finite coordinates and nonempty stacks with valid tool wear', () => {
+  for (const bad of [
+    { x: 2 ** 31 },
+    { z: -(2 ** 31) },
+    { z: '1' },
+    { y: -0.01 },
+    { y: 300.01 },
+    { x: NaN },
+    { z: Infinity },
+    { y: null },
+    { y: undefined }
+  ]) {
+    assert.throws(() => validateWorld({ ...survival, drops: [{ ...dropped, ...bad }] }), /loot position/)
+    assert.throws(
+      () => validateWorld({ ...survival, lostPacks: [{ ...lost, ...bad }] }),
+      /loot position/
+    )
+  }
+  for (const bad of [{ id: 80 }, { wear: 60 }, { count: 2 }, { count: 0 }, { id: 1, wear: 1 }]) {
+    const item = { ...dropped, ...bad }
+    assert.throws(() => validateWorld({ ...survival, drops: [item] }), /Invalid world/)
+    assert.throws(
+      () => validateWorld({ ...survival, lostPacks: [{ ...lost, items: [item] }] }),
+      /Invalid world/
+    )
+  }
+  for (const items of [null, {}, [], [null], Array(2), Array(37).fill(lost.items[0])])
+    assert.throws(() => validateWorld({ ...survival, lostPacks: [{ ...lost, items }] }), /Invalid world/)
+})
